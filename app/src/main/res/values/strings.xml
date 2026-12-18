@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">AbsenKu</string>
+    <string name="nav_beranda">Beranda</string>
+    <string name="nav_riwayat">Riwayat</string>
+    <string name="nav_pengaturan">Pengaturan</string>
+    <string name="beranda_subtitle">Beranda Utama</string>
+    <string name="status_normal">NORMAL</string>
+    <string name="attendance_ring_title">KEHADIRAN</string>
+    <string name="attendance_ring_subtitle">HARI KERJA</string>
+    <string name="action_check_in">Check-In Selfie &amp; GPS</string>
+    <string name="action_check_out">Check-Out Pulang</string>
+    <string name="action_retry_gps">Perbarui Lokasi GPS</string>
+    <string name="action_sync_sheets">Sinkronkan ke Sheets</string>
+    <string name="settings_title">Koneksi &amp; Profil</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "AbsenKu",
+  "description": "Aplikasi absensi pegawai Satuan Polisi Pamong Praja Provinsi Sulawesi Tengah dengan verifikasi GPS geofencing, foto selfie, dan manajemen admin lewat Google Sheets & Apps Script.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

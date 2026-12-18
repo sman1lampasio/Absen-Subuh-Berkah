@@ -1,0 +1,331 @@
+package com.example.data.repository
+
+import com.example.data.local.PreferencesStore
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.AttendanceStatus
+import com.example.data.model.AttendanceType
+import com.example.data.model.BackendConfig
+import com.example.data.model.CheckInRequest
+import com.example.data.model.DashboardResponse
+import com.example.data.model.EmployeeProfile
+import com.example.data.model.OfficeGeofence
+import com.example.data.model.PingResponse
+import com.example.data.model.SaveOfficeConfigRequest
+import com.example.data.network.AppsScriptClient
+import com.example.util.ImageUtils
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.roundToInt
+
+data class SubmitResult(
+    val record: AttendanceRecord,
+    val syncedToSheets: Boolean,
+    val message: String
+)
+
+class AttendanceRepository(
+    private val preferencesStore: PreferencesStore,
+    private val appsScriptClient: AppsScriptClient = AppsScriptClient()
+) {
+    val employeeProfile: Flow<EmployeeProfile> = preferencesStore.employeeProfile
+    val officeGeofence: Flow<OfficeGeofence> = preferencesStore.officeGeofence
+    val backendConfig: Flow<BackendConfig> = preferencesStore.backendConfig
+    val localRecords: Flow<List<AttendanceRecord>> = preferencesStore.localRecords
+
+    suspend fun saveEmployeeProfile(profile: EmployeeProfile) {
+        preferencesStore.saveEmployeeProfile(profile)
+    }
+
+    suspend fun saveOfficeGeofence(geofence: OfficeGeofence) {
+        preferencesStore.saveOfficeGeofence(geofence)
+    }
+
+    suspend fun saveBackendConfig(config: BackendConfig) {
+        preferencesStore.saveBackendConfig(config)
+    }
+
+    suspend fun testConnection(url: String, secret: String): Result<PingResponse> {
+        return appsScriptClient.ping(url, secret)
+    }
+
+    suspend fun pushOfficeConfigToSheets(
+        geofence: OfficeGeofence,
+        profile: EmployeeProfile
+    ): Result<PingResponse> {
+        val config = preferencesStore.backendConfig.first()
+        if (!config.isConfigured) {
+            return Result.failure(IllegalStateException("URL Apps Script belum diatur."))
+        }
+        return appsScriptClient.saveOfficeConfig(
+            webAppUrl = config.appsScriptUrl,
+            requestBody = SaveOfficeConfigRequest(
+                apiKey = config.apiSecret,
+                officeName = geofence.officeName,
+                latitude = geofence.latitude,
+                longitude = geofence.longitude,
+                radiusMeters = geofence.radiusMeters,
+                workStart = profile.shiftStart,
+                workEnd = profile.shiftEnd,
+                lateToleranceMinutes = profile.lateToleranceMinutes,
+                workDays = profile.workDays
+            )
+        )
+    }
+
+    suspend fun pullOfficeConfigFromSheets(): Result<com.example.data.model.OfficeConfigDto> {
+        val config = preferencesStore.backendConfig.first()
+        if (!config.isConfigured) {
+            return Result.failure(IllegalStateException("URL Apps Script belum diatur."))
+        }
+        return appsScriptClient.fetchOfficeConfig(config.appsScriptUrl, config.apiSecret)
+            .mapCatching { resp ->
+                val dto = resp.officeConfig
+                if (!resp.ok || dto == null) {
+                    throw IllegalStateException(resp.message ?: "Gagal memuat pengaturan dari Sheets.")
+                }
+                applyOfficeConfigDto(dto)
+                dto
+            }
+    }
+
+    suspend fun applyOfficeConfigDto(dto: com.example.data.model.OfficeConfigDto) {
+        val currentProfile = preferencesStore.employeeProfile.first()
+        preferencesStore.saveOfficeGeofence(
+            OfficeGeofence(
+                officeName = dto.officeName,
+                latitude = dto.latitude,
+                longitude = dto.longitude,
+                radiusMeters = dto.radiusMeters.roundToInt().coerceIn(20, 5000)
+            )
+        )
+        preferencesStore.saveEmployeeProfile(
+            currentProfile.copy(
+                shiftStart = dto.workStart,
+                shiftEnd = dto.workEnd,
+                lateToleranceMinutes = dto.lateToleranceMinutes,
+                workDays = dto.workDays
+            )
+        )
+    }
+
+    suspend fun submitAttendance(
+        type: String,
+        latitude: Double,
+        longitude: Double,
+        distanceMeters: Double,
+        insideRadius: Boolean,
+        selfieFilePath: String,
+        note: String
+    ): SubmitResult {
+        val profile = preferencesStore.employeeProfile.first()
+        val backend = preferencesStore.backendConfig.first()
+
+        val now = Date()
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
+        val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(now)
+        val hhmm = timeStr.substring(0, 5)
+        val computedStatus = when (type) {
+            AttendanceType.PULANG -> AttendanceStatus.PULANG
+            else -> if (isWithinTolerance(hhmm, profile.shiftStart, profile.lateToleranceMinutes)) {
+                AttendanceStatus.TEPAT_WAKTU
+            } else {
+                AttendanceStatus.TERLAMBAT
+            }
+        }
+
+        val recordId = UUID.randomUUID().toString()
+        val roundedDistance = (distanceMeters * 10.0).roundToInt() / 10.0
+
+        val baseRecord = AttendanceRecord(
+            id = recordId,
+            date = dateStr,
+            nip = profile.nip,
+            nama = profile.nama,
+            jabatan = profile.jabatan,
+            divisi = profile.divisi,
+            type = type,
+            time = timeStr,
+            latitude = latitude,
+            longitude = longitude,
+            distanceMeters = roundedDistance,
+            insideRadius = insideRadius,
+            attendanceStatus = computedStatus,
+            selfieUrl = "",
+            localSelfiePath = selfieFilePath,
+            note = note.trim(),
+            syncedToSheets = false,
+            createdAtIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(now)
+        )
+
+        preferencesStore.upsertLocalRecord(baseRecord)
+
+        if (!backend.isConfigured) {
+            return SubmitResult(
+                record = baseRecord,
+                syncedToSheets = false,
+                message = "Tersimpan di perangkat. Hubungkan URL Apps Script di Pengaturan untuk sinkronisasi Google Sheets."
+            )
+        }
+
+        val selfieBase64 = if (selfieFilePath.isNotBlank()) {
+            ImageUtils.encodeFileToCompactBase64(selfieFilePath)
+        } else {
+            ""
+        }
+
+        val action = if (type == AttendanceType.PULANG) "checkout" else "checkin"
+        val request = CheckInRequest(
+            action = action,
+            apiKey = backend.apiSecret,
+            id = recordId,
+            nip = profile.nip,
+            nama = profile.nama,
+            jabatan = profile.jabatan,
+            divisi = profile.divisi,
+            date = dateStr,
+            time = timeStr,
+            latitude = latitude,
+            longitude = longitude,
+            distanceMeters = roundedDistance,
+            insideRadius = insideRadius,
+            attendanceStatus = computedStatus,
+            selfieBase64 = selfieBase64,
+            note = note.trim()
+        )
+
+        val remoteResult = appsScriptClient.submitAttendance(backend.appsScriptUrl, request)
+        return remoteResult.fold(
+            onSuccess = { resp ->
+                if (resp.ok) {
+                    val syncedRecord = baseRecord.copy(
+                        selfieUrl = resp.record?.selfieUrl.orEmpty(),
+                        syncedToSheets = true
+                    )
+                    preferencesStore.upsertLocalRecord(syncedRecord)
+                    SubmitResult(
+                        record = syncedRecord,
+                        syncedToSheets = true,
+                        message = resp.message ?: "Presensi & foto selfie tersinkron ke Google Sheets."
+                    )
+                } else {
+                    SubmitResult(
+                        record = baseRecord,
+                        syncedToSheets = false,
+                        message = "Disimpan lokal. Gagal kirim ke Sheets: ${resp.message ?: "Kesalahan server"}"
+                    )
+                }
+            },
+            onFailure = { err ->
+                SubmitResult(
+                    record = baseRecord,
+                    syncedToSheets = false,
+                    message = "Disimpan lokal (offline). ${err.localizedMessage ?: "Gagal terhubung ke Apps Script"}"
+                )
+            }
+        )
+    }
+
+    suspend fun syncPendingRecords(): Pair<Int, String?> {
+        val backend = preferencesStore.backendConfig.first()
+        if (!backend.isConfigured) {
+            return 0 to "URL Apps Script belum dikonfigurasi."
+        }
+        val pending = preferencesStore.localRecords.first().filter { !it.syncedToSheets }
+        if (pending.isEmpty()) {
+            return 0 to null
+        }
+
+        var syncedCount = 0
+        var lastError: String? = null
+        for (record in pending) {
+            val selfieBase64 = if (record.localSelfiePath.isNotBlank()) {
+                ImageUtils.encodeFileToCompactBase64(record.localSelfiePath)
+            } else {
+                ""
+            }
+            val action = if (record.type == AttendanceType.PULANG) "checkout" else "checkin"
+            val req = CheckInRequest(
+                action = action,
+                apiKey = backend.apiSecret,
+                id = record.id,
+                nip = record.nip,
+                nama = record.nama,
+                jabatan = record.jabatan,
+                divisi = record.divisi,
+                date = record.date,
+                time = record.time,
+                latitude = record.latitude,
+                longitude = record.longitude,
+                distanceMeters = record.distanceMeters,
+                insideRadius = record.insideRadius,
+                attendanceStatus = record.attendanceStatus,
+                selfieBase64 = selfieBase64,
+                note = record.note
+            )
+            val result = appsScriptClient.submitAttendance(backend.appsScriptUrl, req)
+            result.onSuccess { resp ->
+                if (resp.ok) {
+                    syncedCount++
+                    preferencesStore.upsertLocalRecord(
+                        record.copy(
+                            selfieUrl = resp.record?.selfieUrl.orEmpty(),
+                            syncedToSheets = true
+                        )
+                    )
+                } else {
+                    lastError = resp.message
+                }
+            }.onFailure { err ->
+                lastError = err.localizedMessage
+            }
+        }
+        return syncedCount to lastError
+    }
+
+    suspend fun refreshEmployeeHistory(): Result<List<AttendanceRecord>> {
+        val backend = preferencesStore.backendConfig.first()
+        val profile = preferencesStore.employeeProfile.first()
+        if (!backend.isConfigured) {
+            return Result.failure(IllegalStateException("URL Apps Script belum dikonfigurasi."))
+        }
+        return appsScriptClient.fetchHistory(backend.appsScriptUrl, backend.apiSecret, profile.nip)
+            .mapCatching { resp ->
+                if (!resp.ok) throw IllegalStateException(resp.message ?: "Gagal memuat riwayat.")
+                preferencesStore.mergeRemoteRecords(resp.records)
+                resp.records
+            }
+    }
+
+    suspend fun fetchAdminDashboard(date: String): Result<DashboardResponse> {
+        val backend = preferencesStore.backendConfig.first()
+        if (!backend.isConfigured) {
+            return Result.failure(IllegalStateException("URL Apps Script belum dikonfigurasi."))
+        }
+        return appsScriptClient.fetchDashboard(backend.appsScriptUrl, backend.apiSecret, date)
+            .mapCatching { resp ->
+                if (!resp.ok) throw IllegalStateException(resp.message ?: "Gagal memuat dashboard.")
+                resp
+            }
+    }
+
+    private fun isWithinTolerance(
+        checkHhmm: String,
+        workStartHhmm: String,
+        toleranceMinutes: Int
+    ): Boolean {
+        val checkMins = toMinutesOfDay(checkHhmm)
+        val startMins = toMinutesOfDay(workStartHhmm) + toleranceMinutes.coerceAtLeast(0)
+        return checkMins <= startMins
+    }
+
+    private fun toMinutesOfDay(hhmm: String): Int {
+        val parts = hhmm.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: 0
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        return h * 60 + m
+    }
+}

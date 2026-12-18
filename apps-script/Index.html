@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AbsenKu • Portal Web Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --navy: #0E3C75;
+      --navy-dark: #072347;
+      --gold: #F2C94C;
+      --emerald: #10B981;
+      --amber: #F59E0B;
+      --red: #EF4444;
+      --bg: #F3F6FA;
+      --card: #FFFFFF;
+      --text: #0F172A;
+      --muted: #64748B;
+      --border: #E2E8F0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .mono { font-family: "JetBrains Mono", monospace; }
+    .topbar {
+      background: linear-gradient(135deg, #164F96 0%, var(--navy) 55%, var(--navy-dark) 100%);
+      color: #fff;
+      padding: 18px 24px;
+      box-shadow: 0 4px 18px rgba(7, 35, 71, 0.18);
+    }
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 20px;
+      color: var(--gold);
+    }
+    .brand h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.2px; }
+    .brand p { font-size: 12px; color: rgba(255, 255, 255, 0.78); }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      padding: 7px 14px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); }
+    .container { max-width: 1180px; margin: 20px auto; padding: 0 16px 40px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .tab-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 24px; font-weight: 800; margin-top: 4px; color: var(--navy); }
+    label.field {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: #fff;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--navy); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-outline { background: #fff; color: var(--navy); border: 1px solid var(--border); }
+    .toast {
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .toast.ok { display: block; background: #D1FAE5; color: #065F46; border: 1px solid #A7F3D0; }
+    .toast.err { display: block; background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    th {
+      background: #F8FAFC;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .b-ok { background: #D1FAE5; color: #065F46; }
+    .b-late { background: #FEF3C7; color: #92400E; }
+    .b-out { background: #FEE2E2; color: #991B1B; }
+    .b-navy { background: #DBEAFE; color: #1E40AF; }
+    .selfie-thumb {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .print-header, .print-footer { display: none; }
+    .auth-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 35, 71, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .auth-box {
+      background: #fff;
+      border-radius: 20px;
+      padding: 24px;
+      max-width: 380px;
+      width: 100%;
+    }
+    @media print {
+      body { background: #fff; color: #000; }
+      .topbar, .tabs, .no-print, .auth-overlay { display: none !important; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .panel { display: none !important; }
+      #tab-laporan { display: block !important; }
+      .card { border: none; box-shadow: none; padding: 0; }
+      .print-header {
+        display: block;
+        border-bottom: 2px solid #0E3C75;
+        padding-bottom: 10px;
+        margin-bottom: 14px;
+      }
+      .print-footer {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 28px;
+        font-size: 12px;
+      }
+      th { background: #EFEFEF !important; color: #000 !important; }
+      .selfie-col { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">A</div>
+        <div>
+          <h1>SATPOL PP PROV. SULAWESI TENGAH</h1>
+          <p id="ssName">Portal Web Admin Presensi Pegawai</p>
+        </div>
+      </div>
+      <div class="live-pill">
+        <span class="dot"></span>
+        <span id="officeBadge">Google Sheets Aktif</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div id="toast" class="toast"></div>
+
+    <div class="tabs no-print">
+      <button class="tab-btn active" onclick="switchTab('laporan', this)">Laporan &amp; Cetak</button>
+      <button class="tab-btn" onclick="switchTab('waktu', this)">Atur Waktu Absensi</button>
+      <button class="tab-btn" onclick="switchTab('lokasi', this)">Atur Lokasi Geofence</button>
+    </div>
+
+    <!-- TAB 1: LAPORAN & CETAK -->
+    <div id="tab-laporan" class="panel active">
+      <div class="print-header">
+        <p style="font-size:12px;font-weight:700;letter-spacing:.5px;">PEMERINTAH PROVINSI SULAWESI TENGAH</p>
+        <h2 id="printTitle" style="font-size:17px;color:#0E3C75;margin-top:2px;">SATUAN POLISI PAMONG PRAJA • LAPORAN KEHADIRAN PEGAWAI</h2>
+        <p id="printMeta" style="font-size:11.5px;color:#334155;margin-top:4px;"></p>
+      </div>
+
+      <div class="card no-print">
+        <div class="card-title">
+          <span>Filter Laporan Kehadiran</span>
+          <button class="btn btn-outline" onclick="loadReport()">Muat Ulang</button>
+        </div>
+        <div class="grid">
+          <div><label class="field">Dari Tanggal</label><input type="date" id="fStart"></div>
+          <div><label class="field">Sampai Tanggal</label><input type="date" id="fEnd"></div>
+          <div>
+            <label class="field">Divisi</label>
+            <select id="fDiv"><option value="ALL">Semua Divisi</option></select>
+          </div>
+          <div>
+            <label class="field">Status</label>
+            <select id="fStatus">
+              <option value="ALL">Semua Status</option>
+              <option value="TEPAT_WAKTU">Tepat Waktu</option>
+              <option value="TERLAMBAT">Terlambat</option>
+              <option value="PULANG">Check-Out Pulang</option>
+              <option value="LUAR_RADIUS">Di Luar Radius GPS</option>
+            </select>
+          </div>
+          <div>
+            <label class="field">Cari Nama / NIP</label>
+            <input type="text" id="fSearch" placeholder="Ketik nama atau NIP...">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="loadReport()">Tampilkan Laporan</button>
+          <button class="btn btn-emerald" onclick="printReport()">Cetak Laporan (Print / PDF)</button>
+          <button class="btn btn-outline" onclick="exportCsv()">Ekspor CSV</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">Total Catatan</div><div class="kpi-val" id="kTotal">0</div></div>
+        <div class="kpi"><div class="kpi-label">Tepat Waktu</div><div class="kpi-val" style="color:var(--emerald)" id="kOnTime">0</div></div>
+        <div class="kpi"><div class="kpi-label">Terlambat</div><div class="kpi-val" style="color:var(--amber)" id="kLate">0</div></div>
+        <div class="kpi"><div class="kpi-label">Luar Radius GPS</div><div class="kpi-val" style="color:var(--red)" id="kOut">0</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title no-print">
+          <span>Data Kehadiran Pegawai</span>
+          <span class="mono" style="font-size:12px;color:var(--muted)" id="reportCountLabel">0 baris</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>NIP</th>
+                <th>Nama Pegawai &amp; Unit</th>
+                <th>Tipe</th>
+                <th>Waktu</th>
+                <th>Lokasi GPS &amp; Jarak</th>
+                <th>Status</th>
+                <th class="selfie-col">Selfie</th>
+                <th>Catatan</th>
+              </tr>
+            </thead>
+            <tbody id="reportBody">
+              <tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Memuat data dari Google Sheets...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="print-footer">
+        <div>Dicetak melalui Portal Web Admin Satpol PP Prov. Sulteng</div>
+        <div style="text-align:center">Mengetahui,<br>Kasubbag Kepegawaian / Admin<br><br><br>( ____________________ )</div>
+      </div>
+    </div>
+
+    <!-- TAB 2: WAKTU ABSENSI -->
+    <div id="tab-waktu" class="panel">
+      <div class="card">
+        <div class="card-title"><span>Pengaturan Jam Kerja &amp; Toleransi Keterlambatan</span></div>
+        <div class="grid">
+          <div><label class="field">Jam Masuk Kerja</label><input type="time" id="cfgWorkStart" value="08:00"></div>
+          <div><label class="field">Jam Pulang Kerja</label><input type="time" id="cfgWorkEnd" value="17:00"></div>
+          <div><label class="field">Toleransi Terlambat (Menit)</label><input type="number" id="cfgTolerance" min="0" max="120" value="15"></div>
+          <div>
+            <label class="field">Hari Kerja Aktif</label>
+            <select id="cfgWorkDays">
+              <option value="Senin - Jumat">Senin - Jumat (5 Hari)</option>
+              <option value="Senin - Sabtu">Senin - Sabtu (6 Hari)</option>
+              <option value="Shift Harian">Setiap Hari (Shift)</option>
+            </select>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="saveSettings()">Simpan Pengaturan Waktu ke Sheets</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: LOKASI GEOFENCE -->
+    <div id="tab-lokasi" class="panel">
+      <div class="card">
+        <div class="card-title"><span>Pengaturan Titik Geofence &amp; Radius Kantor</span></div>
+        <div class="grid">
+          <div><label class="field">Nama Lokasi / Kantor</label><input type="text" id="cfgOfficeName" placeholder="Satuan Polisi Pamong Praja Prov. Sulteng"></div>
+          <div><label class="field">Radius Toleransi (Meter)</label><input type="number" id="cfgRadius" min="20" max="5000" value="100"></div>
+          <div><label class="field">Latitude</label><input type="number" step="0.000001" id="cfgLat"></div>
+          <div><label class="field">Longitude</label><input type="number" step="0.000001" id="cfgLng"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-outline" onclick="useBrowserGps()">Gunakan Lokasi GPS Browser Saat Ini</button>
+          <button class="btn btn-outline" onclick="openGoogleMapsPreview()">Buka Titik di Google Maps</button>
+          <button class="btn btn-emerald" onclick="saveSettings()">Simpan Lokasi ke Google Sheets</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="authModal" class="auth-overlay">
+    <div class="auth-box">
+      <h3 style="color:var(--navy);margin-bottom:6px">Verifikasi API Secret</h3>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Apps Script ini dilindungi API_SECRET. Masukkan kunci akses admin.</p>
+      <input type="password" id="authKeyInput" placeholder="API Secret">
+      <div class="btn-row">
+        <button class="btn btn-primary" style="width:100%;justify-content:center" onclick="submitAuth()">Masuk Portal Admin</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var NEUTRAL_RECORDS = [];
+    var API_KEY = "";
+    var NEEDS_AUTH = <?!= needsAuth ?>;
+
+    window.addEventListener("DOMContentLoaded", function () {
+      if (NEEDS_AUTH) {
+        document.getElementById("authModal").style.display = "flex";
+      } else {
+        initPortal();
+      }
+    });
+
+    function submitAuth() {
+      API_KEY = document.getElementById("authKeyInput").value.trim();
+      document.getElementById("authModal").style.display = "none";
+      initPortal();
+    }
+
+    function initPortal() {
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (!res || !res.ok) {
+            showToast((res && res.message) ? res.message : "Gagal memuat data.", false);
+            if (res && res.requiresAuth) document.getElementById("authModal").style.display = "flex";
+            return;
+          }
+          document.getElementById("ssName").textContent = "Spreadsheet: " + res.spreadsheetName;
+          document.getElementById("fStart").value = res.today;
+          document.getElementById("fEnd").value = res.today;
+          applyConfigToUi(res.config);
+          populateDivisions(res.divisions || []);
+          renderReport(res.summary, res.records);
+        })
+        .withFailureHandler(function (err) {
+          showToast("Error: " + err.message, false);
+        })
+        .webGetInitialData(API_KEY);
+    }
+
+    function applyConfigToUi(cfg) {
+      if (!cfg) return;
+      document.getElementById("officeBadge").textContent = cfg.officeName + " (" + cfg.workStart + "-" + cfg.workEnd + ")";
+      document.getElementById("cfgWorkStart").value = cfg.workStart || "08:00";
+      document.getElementById("cfgWorkEnd").value = cfg.workEnd || "16:00";
+      document.getElementById("cfgTolerance").value = cfg.lateToleranceMinutes != null ? cfg.lateToleranceMinutes : 15;
+      document.getElementById("cfgWorkDays").value = cfg.workDays || "Senin - Jumat";
+      document.getElementById("cfgOfficeName").value = cfg.officeName || "Satuan Polisi Pamong Praja Prov. Sulteng";
+      document.getElementById("cfgRadius").value = cfg.radiusMeters || 100;
+      document.getElementById("cfgLat").value = cfg.latitude || -0.897553;
+      document.getElementById("cfgLng").value = cfg.longitude || 119.878073;
+    }
+
+    function populateDivisions(divs) {
+      var sel = document.getElementById("fDiv");
+      sel.innerHTML = '<option value="ALL">Semua Divisi</option>';
+      divs.forEach(function (d) {
+        var opt = document.createElement("option");
+        opt.value = d;
+        opt.textContent = d;
+        sel.appendChild(opt);
+      });
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll(".panel").forEach(function (p) { p.classList.remove("active"); });
+      document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+      document.getElementById("tab-" + id).classList.add("active");
+      if (btn) btn.classList.add("active");
+    }
+
+    function loadReport() {
+      var params = {
+        apiKey: API_KEY,
+        startDate: document.getElementById("fStart").value,
+        endDate: document.getElementById("fEnd").value,
+        divisionFilter: document.getElementById("fDiv").value,
+        statusFilter: document.getElementById("fStatus").value,
+        searchQuery: document.getElementById("fSearch").value
+      };
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (!res || !res.ok) {
+            showToast((res && res.message) || "Gagal memuat laporan", false);
+            return;
+          }
+          renderReport(res.summary, res.records);
+        })
+        .withFailureHandler(function (err) {
+          showToast("Error: " + err.message, false);
+        })
+        .webGetReport(params);
+    }
+
+    function renderReport(sum, recs) {
+      NEUTRAL_RECORDS = recs || [];
+      var s = sum || { totalLogs: 0, onTimeCount: 0, lateCount: 0, outsideRadiusCount: 0 };
+      document.getElementById("kTotal").textContent = s.totalLogs;
+      document.getElementById("kOnTime").textContent = s.onTimeCount;
+      document.getElementById("kLate").textContent = s.lateCount;
+      document.getElementById("kOut").textContent = s.outsideRadiusCount;
+      document.getElementById("reportCountLabel").textContent = NEUTRAL_RECORDS.length + " baris";
+
+      var tbody = document.getElementById("reportBody");
+      if (!NEUTRAL_RECORDS.length) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Tidak ada data presensi pada rentang filter ini.</td></tr>';
+        return;
+      }
+
+      var html = "";
+      NEUTRAL_RECORDS.forEach(function (r) {
+        var stClass = r.attendanceStatus === "TEPAT_WAKTU" ? "b-ok" : (r.attendanceStatus === "TERLAMBAT" ? "b-late" : "b-navy");
+        var radClass = r.insideRadius ? "b-ok" : "b-out";
+        var radText = Math.round(r.distanceMeters) + "m (" + (r.insideRadius ? "Dalam" : "Luar") + ")";
+        var selfieHtml = r.selfieUrl
+          ? '<a href="' + esc(r.selfieUrl) + '" target="_blank"><img class="selfie-thumb" src="' + esc(r.selfieUrl) + '" alt="Selfie"></a>'
+          : "-";
+
+        html += "<tr>" +
+          '<td class="mono">' + esc(r.date) + "</td>" +
+          '<td class="mono">' + esc(r.nip) + "</td>" +
+          "<td><b>" + esc(r.nama) + '</b><br><span style="color:var(--muted);font-size:11px">' + esc(r.jabatan) + " • " + esc(r.divisi) + "</span></td>" +
+          '<td><span class="badge b-navy">' + esc(r.type) + "</span></td>" +
+          '<td class="mono"><b>' + esc(r.time) + "</b></td>" +
+          '<td><span class="badge ' + radClass + '">' + radText + '</span><div class="mono" style="font-size:10.5px;color:var(--muted);margin-top:2px">' + Number(r.latitude).toFixed(5) + ", " + Number(r.longitude).toFixed(5) + "</div></td>" +
+          '<td><span class="badge ' + stClass + '">' + esc(r.attendanceStatus.replace("_", " ")) + "</span></td>" +
+          '<td class="selfie-col">' + selfieHtml + "</td>" +
+          "<td>" + esc(r.note || "-") + "</td>" +
+        "</tr>";
+      });
+      tbody.innerHTML = html;
+    }
+
+    function saveSettings() {
+      var payload = {
+        apiKey: API_KEY,
+        workStart: document.getElementById("cfgWorkStart").value,
+        workEnd: document.getElementById("cfgWorkEnd").value,
+        lateToleranceMinutes: Number(document.getElementById("cfgTolerance").value || 15),
+        workDays: document.getElementById("cfgWorkDays").value,
+        officeName: document.getElementById("cfgOfficeName").value.trim() || "Satuan Polisi Pamong Praja Prov. Sulteng",
+        radiusMeters: Number(document.getElementById("cfgRadius").value || 100),
+        latitude: Number(document.getElementById("cfgLat").value || 0),
+        longitude: Number(document.getElementById("cfgLng").value || 0)
+      };
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) {
+            applyConfigToUi(res.config);
+            showToast(res.message, true);
+          } else {
+            showToast((res && res.message) || "Gagal menyimpan pengaturan.", false);
+          }
+        })
+        .withFailureHandler(function (err) {
+          showToast("Error: " + err.message, false);
+        })
+        .webSaveSettings(payload);
+    }
+
+    function useBrowserGps() {
+      if (!navigator.geolocation) {
+        showToast("Browser tidak mendukung Geolocation.", false);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        function (pos) {
+          document.getElementById("cfgLat").value = pos.coords.latitude.toFixed(6);
+          document.getElementById("cfgLng").value = pos.coords.longitude.toFixed(6);
+          showToast("Koordinat GPS browser berhasil diisi. Klik Simpan Lokasi untuk menerapkan.", true);
+        },
+        function (err) {
+          showToast("Gagal mengambil GPS browser: " + err.message, false);
+        },
+        { enableHighAccuracy: true }
+      );
+    }
+
+    function openGoogleMapsPreview() {
+      var lat = document.getElementById("cfgLat").value;
+      var lng = document.getElementById("cfgLng").value;
+      window.open("https://maps.google.com/?q=" + lat + "," + lng, "_blank");
+    }
+
+    function printReport() {
+      var sDate = document.getElementById("fStart").value;
+      var eDate = document.getElementById("fEnd").value;
+      var office = document.getElementById("cfgOfficeName").value || "Satuan Polisi Pamong Praja Prov. Sulteng";
+      document.getElementById("printTitle").textContent = "LAPORAN KEHADIRAN PEGAWAI • " + office.toUpperCase();
+      document.getElementById("printMeta").textContent = "Periode: " + sDate + " s/d " + eDate + " | Dicetak: " + new Date().toLocaleString("id-ID");
+      window.print();
+    }
+
+    function exportCsv() {
+      if (!NEUTRAL_RECORDS.length) {
+        showToast("Tidak ada data untuk diekspor.", false);
+        return;
+      }
+      var header = ["Tanggal", "NIP", "Nama", "Jabatan", "Divisi", "Tipe", "Waktu", "Latitude", "Longitude", "Jarak_Meter", "Status_Radius", "Status_Kehadiran", "Selfie_URL", "Catatan"];
+      var rows = [header.join(",")];
+      NEUTRAL_RECORDS.forEach(function (r) {
+        var line = [
+          r.date, r.nip, r.nama, r.jabatan, r.divisi, r.type, r.time,
+          r.latitude, r.longitude, r.distanceMeters,
+          r.insideRadius ? "DALAM_RADIUS" : "LUAR_RADIUS",
+          r.attendanceStatus, r.selfieUrl, r.note
+        ].map(function (v) {
+          return '"' + String(v || "").replace(/"/g, '""') + '"';
+        });
+        rows.push(line.join(","));
+      });
+      var blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "laporan_absensi_" + document.getElementById("fStart").value + ".csv";
+      a.click();
+    }
+
+    function showToast(msg, ok) {
+      var el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "toast " + (ok ? "ok" : "err");
+      el.style.display = "block";
+      setTimeout(function () { el.style.display = "none"; }, 5000);
+    }
+
+    function esc(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>

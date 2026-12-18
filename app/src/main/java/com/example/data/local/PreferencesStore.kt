@@ -1,0 +1,149 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.BackendConfig
+import com.example.data.model.EmployeeProfile
+import com.example.data.model.OfficeGeofence
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "absenku_prefs")
+
+class PreferencesStore(private val context: Context) {
+
+    private val moshi = Moshi.Builder()
+        .addLast(KotlinJsonAdapterFactory())
+        .build()
+
+    private val recordListType = Types.newParameterizedType(List::class.java, AttendanceRecord::class.java)
+    private val recordListAdapter = moshi.adapter<List<AttendanceRecord>>(recordListType)
+
+    private object Keys {
+        val EMP_NIP = stringPreferencesKey("emp_nip")
+        val EMP_NAMA = stringPreferencesKey("emp_nama")
+        val EMP_JABATAN = stringPreferencesKey("emp_jabatan")
+        val EMP_DIVISI = stringPreferencesKey("emp_divisi")
+        val EMP_SHIFT_START = stringPreferencesKey("emp_shift_start")
+        val EMP_SHIFT_END = stringPreferencesKey("emp_shift_end")
+        val EMP_LATE_TOLERANCE = intPreferencesKey("emp_late_tolerance")
+        val EMP_WORK_DAYS = stringPreferencesKey("emp_work_days")
+
+        val OFFICE_NAME = stringPreferencesKey("office_name")
+        val OFFICE_LAT = doublePreferencesKey("office_lat")
+        val OFFICE_LNG = doublePreferencesKey("office_lng")
+        val OFFICE_RADIUS = intPreferencesKey("office_radius")
+
+        val APPS_SCRIPT_URL = stringPreferencesKey("apps_script_url")
+        val API_SECRET = stringPreferencesKey("api_secret")
+
+        val LOCAL_RECORDS_JSON = stringPreferencesKey("local_records_json")
+    }
+
+    val employeeProfile: Flow<EmployeeProfile> = context.dataStore.data.map { prefs ->
+        EmployeeProfile(
+            nip = prefs[Keys.EMP_NIP] ?: "198501012010011001",
+            nama = prefs[Keys.EMP_NAMA] ?: "Pegawai Satpol PP",
+            jabatan = prefs[Keys.EMP_JABATAN] ?: "Polisi Pamong Praja Pelaksana",
+            divisi = prefs[Keys.EMP_DIVISI] ?: "Satpol PP Prov. Sulteng",
+            shiftStart = prefs[Keys.EMP_SHIFT_START] ?: "08:00",
+            shiftEnd = prefs[Keys.EMP_SHIFT_END] ?: "16:00",
+            lateToleranceMinutes = prefs[Keys.EMP_LATE_TOLERANCE] ?: 15,
+            workDays = prefs[Keys.EMP_WORK_DAYS] ?: "Senin - Jumat"
+        )
+    }
+
+    val officeGeofence: Flow<OfficeGeofence> = context.dataStore.data.map { prefs ->
+        OfficeGeofence(
+            officeName = prefs[Keys.OFFICE_NAME] ?: "Satuan Polisi Pamong Praja Prov. Sulteng",
+            latitude = prefs[Keys.OFFICE_LAT] ?: -0.897553,
+            longitude = prefs[Keys.OFFICE_LNG] ?: 119.878073,
+            radiusMeters = prefs[Keys.OFFICE_RADIUS] ?: 100
+        )
+    }
+
+    val backendConfig: Flow<BackendConfig> = context.dataStore.data.map { prefs ->
+        BackendConfig(
+            appsScriptUrl = prefs[Keys.APPS_SCRIPT_URL] ?: "",
+            apiSecret = prefs[Keys.API_SECRET] ?: ""
+        )
+    }
+
+    val localRecords: Flow<List<AttendanceRecord>> = context.dataStore.data.map { prefs ->
+        val json = prefs[Keys.LOCAL_RECORDS_JSON]
+        if (json.isNullOrBlank()) {
+            emptyList()
+        } else {
+            runCatching { recordListAdapter.fromJson(json) }.getOrNull().orEmpty()
+        }
+    }
+
+    suspend fun saveEmployeeProfile(profile: EmployeeProfile) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.EMP_NIP] = profile.nip.trim()
+            prefs[Keys.EMP_NAMA] = profile.nama.trim()
+            prefs[Keys.EMP_JABATAN] = profile.jabatan.trim()
+            prefs[Keys.EMP_DIVISI] = profile.divisi.trim()
+            prefs[Keys.EMP_SHIFT_START] = profile.shiftStart.trim()
+            prefs[Keys.EMP_SHIFT_END] = profile.shiftEnd.trim()
+            prefs[Keys.EMP_LATE_TOLERANCE] = profile.lateToleranceMinutes.coerceIn(0, 120)
+            prefs[Keys.EMP_WORK_DAYS] = profile.workDays.trim().ifBlank { "Senin - Jumat" }
+        }
+    }
+
+    suspend fun saveOfficeGeofence(geofence: OfficeGeofence) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.OFFICE_NAME] = geofence.officeName.trim()
+            prefs[Keys.OFFICE_LAT] = geofence.latitude
+            prefs[Keys.OFFICE_LNG] = geofence.longitude
+            prefs[Keys.OFFICE_RADIUS] = geofence.radiusMeters.coerceIn(20, 5000)
+        }
+    }
+
+    suspend fun saveBackendConfig(config: BackendConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.APPS_SCRIPT_URL] = config.appsScriptUrl.trim()
+            prefs[Keys.API_SECRET] = config.apiSecret.trim()
+        }
+    }
+
+    suspend fun upsertLocalRecord(record: AttendanceRecord) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.LOCAL_RECORDS_JSON]
+                ?.let { runCatching { recordListAdapter.fromJson(it) }.getOrNull() }
+                .orEmpty()
+                .toMutableList()
+            val idx = current.indexOfFirst { it.id == record.id }
+            if (idx >= 0) {
+                current[idx] = record
+            } else {
+                current.add(0, record)
+            }
+            prefs[Keys.LOCAL_RECORDS_JSON] = recordListAdapter.toJson(current.take(200))
+        }
+    }
+
+    suspend fun mergeRemoteRecords(remoteRecords: List<AttendanceRecord>) {
+        if (remoteRecords.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.LOCAL_RECORDS_JSON]
+                ?.let { runCatching { recordListAdapter.fromJson(it) }.getOrNull() }
+                .orEmpty()
+            val pendingLocal = current.filter { !it.syncedToSheets }
+            val merged = (pendingLocal + remoteRecords.map { it.copy(syncedToSheets = true) })
+                .distinctBy { it.id }
+                .sortedByDescending { "${it.date} ${it.time}" }
+            prefs[Keys.LOCAL_RECORDS_JSON] = recordListAdapter.toJson(merged.take(200))
+        }
+    }
+}
