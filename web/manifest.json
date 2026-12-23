@@ -1,0 +1,32 @@
+{
+  "name": "AbsenKu - Satpol PP Prov. Sulteng",
+  "short_name": "AbsenKu",
+  "description": "Aplikasi Presensi Pegawai Satuan Polisi Pamong Praja Provinsi Sulawesi Tengah dengan verifikasi GPS dan foto selfie.",
+  "lang": "id",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#072347",
+  "theme_color": "#0E3C75",
+  "categories": ["productivity", "business"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

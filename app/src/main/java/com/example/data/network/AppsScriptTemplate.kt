@@ -80,6 +80,15 @@ function validateApiKey(key) {
 function doGet(e) {
   try {
     const params = (e && e.parameter) ? e.parameter : {};
+
+    if (params.page === 'pegawai' || params.mode === 'app') {
+      getOrCreateSheets();
+      return HtmlService.createHtmlOutput(buildPegawaiHtml_())
+        .setTitle('AbsenKu • Satpol PP Prov. Sulteng')
+        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    }
+
     if (!params.action || params.page === 'admin') {
       getOrCreateSheets();
       return HtmlService.createHtmlOutput(buildAdminHtml_())
@@ -87,9 +96,11 @@ function doGet(e) {
         .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
         .addMetaTag('viewport', 'width=device-width, initial-scale=1');
     }
+
     if (!validateApiKey(params.apiKey || '')) {
       return jsonResponse({ ok: false, message: 'API Secret tidak valid.' });
     }
+
     const action = params.action;
     const { ss, absensi, pegawai, pengaturan } = getOrCreateSheets();
 
@@ -101,16 +112,21 @@ function doGet(e) {
         serverTime: new Date().toISOString()
       });
     }
+
     if (action === 'dashboard') {
       const targetDate = params.date || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
       return jsonResponse(buildDashboard(absensi, pegawai, pengaturan, targetDate));
     }
+
     if (action === 'history') {
-      return jsonResponse(buildEmployeeHistory(absensi, params.nip || ''));
+      const nip = params.nip || '';
+      return jsonResponse(buildEmployeeHistory(absensi, nip));
     }
+
     if (action === 'config') {
       return jsonResponse({ ok: true, officeConfig: readOfficeConfig(pengaturan) });
     }
+
     return jsonResponse({ ok: false, message: 'Action GET tidak dikenal: ' + action });
   } catch (err) {
     return jsonResponse({ ok: false, message: err.toString() });
@@ -121,9 +137,11 @@ function doPost(e) {
   try {
     const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
     const body = JSON.parse(raw);
+
     if (!validateApiKey(body.apiKey || '')) {
       return jsonResponse({ ok: false, message: 'API Secret tidak valid.' });
     }
+
     const action = body.action || 'checkin';
     const { absensi, pegawai, pengaturan } = getOrCreateSheets();
 
@@ -146,11 +164,22 @@ function doPost(e) {
       const attendanceStatus = body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes);
 
       absensi.appendRow([
-        id, dateStr, body.nip || '-', body.nama || 'Pegawai',
-        body.jabatan || '-', body.divisi || '-', tipe, timeStr,
-        Number(body.latitude || 0), Number(body.longitude || 0),
-        Number(body.distanceMeters || 0), radiusStatus, attendanceStatus,
-        selfieUrl, body.note || '', now.toISOString()
+        id,
+        dateStr,
+        body.nip || '-',
+        body.nama || 'Pegawai',
+        body.jabatan || '-',
+        body.divisi || '-',
+        tipe,
+        timeStr,
+        Number(body.latitude || 0),
+        Number(body.longitude || 0),
+        Number(body.distanceMeters || 0),
+        radiusStatus,
+        attendanceStatus,
+        selfieUrl,
+        body.note || '',
+        now.toISOString()
       ]);
 
       ensurePegawaiRegistered(pegawai, body, config);
@@ -159,13 +188,22 @@ function doPost(e) {
         ok: true,
         message: 'Presensi pegawai berhasil dicatat ke Google Sheets',
         record: {
-          id: id, date: dateStr, nip: body.nip || '-', nama: body.nama || 'Pegawai',
-          jabatan: body.jabatan || '-', divisi: body.divisi || '-',
-          type: tipe, time: timeStr,
-          latitude: Number(body.latitude || 0), longitude: Number(body.longitude || 0),
-          distanceMeters: Number(body.distanceMeters || 0), insideRadius: insideRadius,
-          attendanceStatus: attendanceStatus, selfieUrl: selfieUrl,
-          note: body.note || '', createdAtIso: now.toISOString()
+          id: id,
+          date: dateStr,
+          nip: body.nip || '-',
+          nama: body.nama || 'Pegawai',
+          jabatan: body.jabatan || '-',
+          divisi: body.divisi || '-',
+          type: tipe,
+          time: timeStr,
+          latitude: Number(body.latitude || 0),
+          longitude: Number(body.longitude || 0),
+          distanceMeters: Number(body.distanceMeters || 0),
+          insideRadius: insideRadius,
+          attendanceStatus: attendanceStatus,
+          selfieUrl: selfieUrl,
+          note: body.note || '',
+          createdAtIso: now.toISOString()
         }
       });
     }
@@ -178,11 +216,16 @@ function doPost(e) {
         officeConfig: readOfficeConfig(pengaturan)
       });
     }
+
     return jsonResponse({ ok: false, message: 'Action POST tidak dikenal: ' + action });
   } catch (err) {
     return jsonResponse({ ok: false, message: err.toString() });
   }
 }
+
+/* ============================================================================
+ * SERVER FUNCTIONS UNTUK HALAMAN WEB ADMIN (google.script.run)
+ * ========================================================================== */
 
 function webGetInitialData(apiKey) {
   if (!validateApiKey(apiKey)) {
@@ -194,9 +237,16 @@ function webGetInitialData(apiKey) {
   const config = readOfficeConfig(pengaturan);
   const report = buildReportRange(absensi, today, today, 'ALL', 'ALL', '');
   const divisions = collectDivisions(absensi, pegawai);
+
   return {
-    ok: true, requiresAuth: isApiSecretRequired(), spreadsheetName: ss.getName(),
-    today: today, config: config, summary: report.summary, records: report.records, divisions: divisions
+    ok: true,
+    requiresAuth: isApiSecretRequired(),
+    spreadsheetName: ss.getName(),
+    today: today,
+    config: config,
+    summary: report.summary,
+    records: report.records,
+    divisions: divisions
   };
 }
 
@@ -225,9 +275,90 @@ function webGetReport(params) {
   const statusFilter = (params && params.statusFilter) ? params.statusFilter : 'ALL';
   const divisionFilter = (params && params.divisionFilter) ? params.divisionFilter : 'ALL';
   const searchQuery = (params && params.searchQuery) ? params.searchQuery : '';
+
   const report = buildReportRange(absensi, startDate, endDate, statusFilter, divisionFilter, searchQuery);
-  return { ok: true, startDate: startDate, endDate: endDate, summary: report.summary, records: report.records };
+  return {
+    ok: true,
+    startDate: startDate,
+    endDate: endDate,
+    summary: report.summary,
+    records: report.records
+  };
 }
+
+function webGetPegawaiConfig(apiKey) {
+  if (!validateApiKey(apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'API Secret tidak valid.' };
+  }
+  const { ss, pengaturan } = getOrCreateSheets();
+  return {
+    ok: true,
+    requiresAuth: isApiSecretRequired(),
+    spreadsheetName: ss.getName(),
+    officeConfig: readOfficeConfig(pengaturan)
+  };
+}
+
+function webGetPegawaiHistory(params) {
+  if (!validateApiKey(params && params.apiKey)) {
+    return { ok: false, message: 'API Secret tidak valid.' };
+  }
+  const { absensi } = getOrCreateSheets();
+  return buildEmployeeHistory(absensi, (params && params.nip) ? params.nip : '');
+}
+
+function webSubmitAttendance(body) {
+  try {
+    if (!validateApiKey(body && body.apiKey)) {
+      return { ok: false, message: 'API Secret tidak valid.' };
+    }
+    const { absensi, pegawai, pengaturan } = getOrCreateSheets();
+    const id = body.id || Utilities.getUuid();
+    const tz = Session.getScriptTimeZone();
+    const now = new Date();
+    const dateStr = body.date || Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+    const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
+    const tipe = (body.type === 'PULANG') ? 'PULANG' : 'MASUK';
+
+    let selfieUrl = body.selfieUrl || '';
+    if (body.selfieBase64 && body.selfieBase64.length > 20) {
+      selfieUrl = saveSelfieToDrive(body.selfieBase64, body.nip || 'PEG', dateStr, tipe);
+    }
+
+    const config = readOfficeConfig(pengaturan);
+    const insideRadius = Boolean(body.insideRadius);
+    const radiusStatus = insideRadius ? 'DALAM_RADIUS' : 'LUAR_RADIUS';
+    const attendanceStatus = body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes);
+
+    absensi.appendRow([
+      id, dateStr, body.nip || '-', body.nama || 'Pegawai',
+      body.jabatan || '-', body.divisi || '-', tipe, timeStr,
+      Number(body.latitude || 0), Number(body.longitude || 0),
+      Number(body.distanceMeters || 0), radiusStatus, attendanceStatus,
+      selfieUrl, body.note || '', now.toISOString()
+    ]);
+    ensurePegawaiRegistered(pegawai, body, config);
+
+    return {
+      ok: true,
+      message: 'Presensi pegawai berhasil dicatat ke Google Sheets',
+      record: {
+        id: id, date: dateStr, nip: body.nip || '-', nama: body.nama || 'Pegawai',
+        jabatan: body.jabatan || '-', divisi: body.divisi || '-', type: tipe, time: timeStr,
+        latitude: Number(body.latitude || 0), longitude: Number(body.longitude || 0),
+        distanceMeters: Number(body.distanceMeters || 0), insideRadius: insideRadius,
+        attendanceStatus: attendanceStatus, selfieUrl: selfieUrl, note: body.note || '',
+        createdAtIso: now.toISOString()
+      }
+    };
+  } catch (err) {
+    return { ok: false, message: err.toString() };
+  }
+}
+
+/* ============================================================================
+ * HELPERS DATABASE SHEETS & DRIVE
+ * ========================================================================== */
 
 function saveSelfieToDrive(base64Data, nip, dateStr, tipe) {
   try {
@@ -235,12 +366,15 @@ function saveSelfieToDrive(base64Data, nip, dateStr, tipe) {
     const bytes = Utilities.base64Decode(cleanBase64);
     const fileName = 'selfie_' + nip + '_' + dateStr + '_' + tipe + '_' + Date.now() + '.jpg';
     const blob = Utilities.newBlob(bytes, 'image/jpeg', fileName);
+
     const folders = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
     const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(DRIVE_FOLDER_NAME);
     const file = folder.createFile(blob);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     return 'https://drive.google.com/uc?export=view&id=' + file.getId();
-  } catch (err) { return ''; }
+  } catch (err) {
+    return '';
+  }
 }
 
 function ensurePegawaiRegistered(pegawaiSheet, body, config) {
@@ -250,10 +384,13 @@ function ensurePegawaiRegistered(pegawaiSheet, body, config) {
     if (String(rows[i][0]) === String(body.nip)) return;
   }
   pegawaiSheet.appendRow([
-    body.nip, body.nama || 'Pegawai', body.jabatan || 'Polisi Pamong Praja',
+    body.nip,
+    body.nama || 'Pegawai',
+    body.jabatan || 'Polisi Pamong Praja',
     body.divisi || 'Satpol PP Prov. Sulteng',
     (config && config.workStart) ? config.workStart : '08:00',
-    (config && config.workEnd) ? config.workEnd : '16:00', 'YA'
+    (config && config.workEnd) ? config.workEnd : '16:00',
+    'YA'
   ]);
 }
 
@@ -270,7 +407,9 @@ function computeStatus(tipe, timeStr, workStart, lateToleranceMinutes) {
 function readOfficeConfig(pengaturanSheet) {
   const rows = pengaturanSheet.getDataRange().getValues();
   const map = {};
-  for (let i = 1; i < rows.length; i++) map[String(rows[i][0])] = String(rows[i][1]);
+  for (let i = 1; i < rows.length; i++) {
+    map[String(rows[i][0])] = String(rows[i][1]);
+  }
   return {
     officeName: map['office_name'] || DEFAULT_OFFICE_NAME,
     latitude: Number(map['office_lat'] || -0.897553),
@@ -285,10 +424,14 @@ function readOfficeConfig(pengaturanSheet) {
 
 function saveOfficeConfig(pengaturanSheet, body) {
   const updates = {
-    office_name: body.officeName, office_lat: body.latitude,
-    office_lng: body.longitude, radius_meters: body.radiusMeters,
-    work_start: body.workStart, work_end: body.workEnd,
-    late_tolerance_minutes: body.lateToleranceMinutes, work_days: body.workDays
+    office_name: body.officeName,
+    office_lat: body.latitude,
+    office_lng: body.longitude,
+    radius_meters: body.radiusMeters,
+    work_start: body.workStart,
+    work_end: body.workEnd,
+    late_tolerance_minutes: body.lateToleranceMinutes,
+    work_days: body.workDays
   };
   const data = pengaturanSheet.getDataRange().getValues();
   Object.keys(updates).forEach(function (k) {
@@ -297,10 +440,13 @@ function saveOfficeConfig(pengaturanSheet, body) {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) === k) {
         pengaturanSheet.getRange(i + 1, 2).setValue(updates[k]);
-        found = true; break;
+        found = true;
+        break;
       }
     }
-    if (!found) pengaturanSheet.appendRow([k, updates[k]]);
+    if (!found) {
+      pengaturanSheet.appendRow([k, updates[k]]);
+    }
   });
 }
 
@@ -323,7 +469,11 @@ function buildReportRange(absensiSheet, startDate, endDate, statusFilter, divisi
   const rows = absensiSheet.getDataRange().getValues();
   const records = [];
   const q = String(searchQuery || '').toLowerCase().trim();
-  let checkInCount = 0, onTimeCount = 0, lateCount = 0, checkOutCount = 0, outsideRadiusCount = 0;
+  let checkInCount = 0;
+  let onTimeCount = 0;
+  let lateCount = 0;
+  let checkOutCount = 0;
+  let outsideRadiusCount = 0;
 
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -331,11 +481,13 @@ function buildReportRange(absensiSheet, startDate, endDate, statusFilter, divisi
     if (!rowDate) continue;
     if (startDate && rowDate < startDate) continue;
     if (endDate && rowDate > endDate) continue;
+
     const inside = String(r[11]) === 'DALAM_RADIUS';
     const status = String(r[12] || '');
     const divisi = String(r[5] || '');
     const nama = String(r[3] || '');
     const nip = String(r[2] || '');
+
     if (divisionFilter && divisionFilter !== 'ALL' && divisi !== divisionFilter) continue;
     if (q && nama.toLowerCase().indexOf(q) === -1 && nip.toLowerCase().indexOf(q) === -1) continue;
     if (statusFilter === 'TEPAT_WAKTU' && status !== 'TEPAT_WAKTU') continue;
@@ -344,25 +496,41 @@ function buildReportRange(absensiSheet, startDate, endDate, statusFilter, divisi
     if (statusFilter === 'LUAR_RADIUS' && inside) continue;
 
     const rec = {
-      id: String(r[0]), date: rowDate, nip: nip, nama: nama,
-      jabatan: String(r[4] || ''), divisi: divisi, type: String(r[6] || ''),
-      time: formatTimeCell(r[7]), latitude: Number(r[8] || 0), longitude: Number(r[9] || 0),
-      distanceMeters: Number(r[10] || 0), insideRadius: inside,
-      attendanceStatus: status, selfieUrl: String(r[13] || ''),
-      note: String(r[14] || ''), createdAtIso: String(r[15] || '')
+      id: String(r[0]),
+      date: rowDate,
+      nip: nip,
+      nama: nama,
+      jabatan: String(r[4] || ''),
+      divisi: divisi,
+      type: String(r[6] || ''),
+      time: formatTimeCell(r[7]),
+      latitude: Number(r[8] || 0),
+      longitude: Number(r[9] || 0),
+      distanceMeters: Number(r[10] || 0),
+      insideRadius: inside,
+      attendanceStatus: status,
+      selfieUrl: String(r[13] || ''),
+      note: String(r[14] || ''),
+      createdAtIso: String(r[15] || '')
     };
     records.push(rec);
+
     if (rec.type === 'MASUK') checkInCount++;
     if (rec.type === 'PULANG') checkOutCount++;
     if (rec.attendanceStatus === 'TEPAT_WAKTU') onTimeCount++;
     if (rec.attendanceStatus === 'TERLAMBAT') lateCount++;
     if (!rec.insideRadius) outsideRadiusCount++;
   }
+
   records.reverse();
   return {
     summary: {
-      totalLogs: records.length, checkInCount: checkInCount, checkOutCount: checkOutCount,
-      onTimeCount: onTimeCount, lateCount: lateCount, outsideRadiusCount: outsideRadiusCount
+      totalLogs: records.length,
+      checkInCount: checkInCount,
+      checkOutCount: checkOutCount,
+      onTimeCount: onTimeCount,
+      lateCount: lateCount,
+      outsideRadiusCount: outsideRadiusCount
     },
     records: records
   };
@@ -372,6 +540,7 @@ function buildDashboard(absensiSheet, pegawaiSheet, pengaturanSheet, targetDate)
   const absensiRows = absensiSheet.getDataRange().getValues();
   const pegawaiRows = pegawaiSheet.getDataRange().getValues();
   const officeConfig = readOfficeConfig(pengaturanSheet);
+
   const records = [];
   const pegawaiMap = {};
 
@@ -379,43 +548,80 @@ function buildDashboard(absensiSheet, pegawaiSheet, pengaturanSheet, targetDate)
     const r = pegawaiRows[i];
     if (!r[0]) continue;
     pegawaiMap[String(r[0])] = {
-      nip: String(r[0]), nama: String(r[1] || ''), jabatan: String(r[2] || ''), divisi: String(r[3] || ''),
-      checkInTime: null, checkOutTime: null, status: 'BELUM_HADIR',
-      distanceMeters: 0, insideRadius: true, selfieUrl: ''
+      nip: String(r[0]),
+      nama: String(r[1] || ''),
+      jabatan: String(r[2] || ''),
+      divisi: String(r[3] || ''),
+      checkInTime: null,
+      checkOutTime: null,
+      status: 'BELUM_HADIR',
+      distanceMeters: 0,
+      insideRadius: true,
+      selfieUrl: ''
     };
   }
+
   for (let i = 1; i < absensiRows.length; i++) {
     const r = absensiRows[i];
     const rowDate = formatDateCell(r[1]);
     if (rowDate !== targetDate) continue;
+
+    const inside = String(r[11]) === 'DALAM_RADIUS';
     const rec = {
-      id: String(r[0]), date: rowDate, nip: String(r[2]), nama: String(r[3]),
-      jabatan: String(r[4]), divisi: String(r[5]), type: String(r[6]),
-      time: formatTimeCell(r[7]), latitude: Number(r[8] || 0), longitude: Number(r[9] || 0),
-      distanceMeters: Number(r[10] || 0), insideRadius: String(r[11]) === 'DALAM_RADIUS',
-      attendanceStatus: String(r[12]), selfieUrl: String(r[13] || ''),
-      note: String(r[14] || ''), createdAtIso: String(r[15] || '')
+      id: String(r[0]),
+      date: rowDate,
+      nip: String(r[2]),
+      nama: String(r[3]),
+      jabatan: String(r[4]),
+      divisi: String(r[5]),
+      type: String(r[6]),
+      time: formatTimeCell(r[7]),
+      latitude: Number(r[8] || 0),
+      longitude: Number(r[9] || 0),
+      distanceMeters: Number(r[10] || 0),
+      insideRadius: inside,
+      attendanceStatus: String(r[12]),
+      selfieUrl: String(r[13] || ''),
+      note: String(r[14] || ''),
+      createdAtIso: String(r[15] || '')
     };
     records.push(rec);
+
     if (!pegawaiMap[rec.nip]) {
       pegawaiMap[rec.nip] = {
-        nip: rec.nip, nama: rec.nama, jabatan: rec.jabatan, divisi: rec.divisi,
-        checkInTime: null, checkOutTime: null, status: 'BELUM_HADIR',
-        distanceMeters: rec.distanceMeters, insideRadius: rec.insideRadius, selfieUrl: rec.selfieUrl
+        nip: rec.nip,
+        nama: rec.nama,
+        jabatan: rec.jabatan,
+        divisi: rec.divisi,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'BELUM_HADIR',
+        distanceMeters: rec.distanceMeters,
+        insideRadius: rec.insideRadius,
+        selfieUrl: rec.selfieUrl
       };
     }
+
     const emp = pegawaiMap[rec.nip];
     if (rec.type === 'MASUK') {
-      emp.checkInTime = rec.time; emp.status = rec.attendanceStatus;
-      emp.distanceMeters = rec.distanceMeters; emp.insideRadius = rec.insideRadius;
+      emp.checkInTime = rec.time;
+      emp.status = rec.attendanceStatus;
+      emp.distanceMeters = rec.distanceMeters;
+      emp.insideRadius = rec.insideRadius;
       if (rec.selfieUrl) emp.selfieUrl = rec.selfieUrl;
     } else if (rec.type === 'PULANG') {
       emp.checkOutTime = rec.time;
     }
   }
+
   records.reverse();
   const employees = Object.keys(pegawaiMap).map(function (k) { return pegawaiMap[k]; });
-  let onTimeCount = 0, lateCount = 0, checkedOutCount = 0, absentCount = 0, outsideRadiusCount = 0;
+  let onTimeCount = 0;
+  let lateCount = 0;
+  let checkedOutCount = 0;
+  let absentCount = 0;
+  let outsideRadiusCount = 0;
+
   employees.forEach(function (emp) {
     if (emp.status === 'TEPAT_WAKTU') onTimeCount++;
     else if (emp.status === 'TERLAMBAT') lateCount++;
@@ -423,14 +629,22 @@ function buildDashboard(absensiSheet, pegawaiSheet, pengaturanSheet, targetDate)
     if (emp.checkOutTime) checkedOutCount++;
     if (emp.checkInTime && !emp.insideRadius) outsideRadiusCount++;
   });
+
   return {
-    ok: true, date: targetDate,
+    ok: true,
+    date: targetDate,
     summary: {
-      totalEmployees: employees.length, presentCount: onTimeCount + lateCount,
-      onTimeCount: onTimeCount, lateCount: lateCount,
-      checkedOutCount: checkedOutCount, absentCount: absentCount, outsideRadiusCount: outsideRadiusCount
+      totalEmployees: employees.length,
+      presentCount: onTimeCount + lateCount,
+      onTimeCount: onTimeCount,
+      lateCount: lateCount,
+      checkedOutCount: checkedOutCount,
+      absentCount: absentCount,
+      outsideRadiusCount: outsideRadiusCount
     },
-    records: records, employees: employees, officeConfig: officeConfig
+    records: records,
+    employees: employees,
+    officeConfig: officeConfig
   };
 }
 
@@ -441,12 +655,22 @@ function buildEmployeeHistory(absensiSheet, nip) {
     const r = rows[i];
     if (nip && String(r[2]) !== String(nip)) continue;
     records.push({
-      id: String(r[0]), date: formatDateCell(r[1]), nip: String(r[2]), nama: String(r[3]),
-      jabatan: String(r[4]), divisi: String(r[5]), type: String(r[6]),
-      time: formatTimeCell(r[7]), latitude: Number(r[8] || 0), longitude: Number(r[9] || 0),
-      distanceMeters: Number(r[10] || 0), insideRadius: String(r[11]) === 'DALAM_RADIUS',
-      attendanceStatus: String(r[12]), selfieUrl: String(r[13] || ''),
-      note: String(r[14] || ''), createdAtIso: String(r[15] || '')
+      id: String(r[0]),
+      date: formatDateCell(r[1]),
+      nip: String(r[2]),
+      nama: String(r[3]),
+      jabatan: String(r[4]),
+      divisi: String(r[5]),
+      type: String(r[6]),
+      time: formatTimeCell(r[7]),
+      latitude: Number(r[8] || 0),
+      longitude: Number(r[9] || 0),
+      distanceMeters: Number(r[10] || 0),
+      insideRadius: String(r[11]) === 'DALAM_RADIUS',
+      attendanceStatus: String(r[12]),
+      selfieUrl: String(r[13] || ''),
+      note: String(r[14] || ''),
+      createdAtIso: String(r[15] || '')
     });
   }
   records.reverse();
@@ -454,14 +678,22 @@ function buildEmployeeHistory(absensiSheet, nip) {
 }
 
 function formatDateCell(val) {
-  if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
   return String(val || '');
 }
 
 function formatTimeCell(val) {
-  if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), 'HH:mm:ss');
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'HH:mm:ss');
+  }
   return String(val || '');
 }
+
+/* ============================================================================
+ * HALAMAN WEB ADMIN (HTML/CSS/JS TERINTEGRASI)
+ * ========================================================================== */
 
 function buildAdminHtml_() {
   const needsAuth = isApiSecretRequired();
@@ -505,7 +737,7 @@ function buildAdminHtml_() {
     '.auth-overlay{position:fixed;inset:0;background:rgba(7,35,71,.78);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}.auth-box{background:#fff;border-radius:20px;padding:24px;max-width:380px;width:100%}',
     '@media print{body{background:#fff;color:#000}.topbar,.tabs,.no-print,.auth-overlay{display:none!important}.container{max-width:100%;margin:0;padding:0}.panel{display:none!important}#tab-laporan{display:block!important}.card{border:none;padding:0}.print-header{display:block;border-bottom:2px solid #0E3C75;padding-bottom:10px;margin-bottom:14px;text-align:center}.print-footer{display:flex;justify-content:space-between;margin-top:28px;font-size:12px}th{background:#EFEFEF!important;color:#000!important}.selfie-col{display:none!important}}',
     '</style></head><body>',
-    '<div class="topbar"><div class="topbar-inner"><div class="brand"><div class="brand-badge">S</div><div><h1>SATPOL PP PROV. SULAWESI TENGAH</h1><p id="ssName">Portal Web Admin Presensi Pegawai</p></div></div><div class="live-pill"><span class="dot"></span><span id="officeBadge">Google Sheets Aktif</span></div></div></div>',
+    '<div class="topbar"><div class="topbar-inner"><div class="brand"><div class="brand-badge">S</div><div><h1>SATPOL PP PROV. SULAWESI TENGAH</h1><p id="ssName">Portal Web Admin Presensi Pegawai</p></div></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><a href="?page=pegawai" target="_top" style="text-decoration:none;background:rgba(242,201,76,.95);color:#072347;padding:7px 14px;border-radius:99px;font-size:12px;font-weight:800">Mode Presensi Pegawai</a><div class="live-pill"><span class="dot"></span><span id="officeBadge">Google Sheets Aktif</span></div></div></div></div>',
     '<div class="container"><div id="toast" class="toast"></div>',
     '<div class="tabs no-print">',
     '<button class="tab-btn active" onclick="switchTab(\'laporan\', this)">Laporan &amp; Cetak</button>',
@@ -546,5 +778,103 @@ function buildAdminHtml_() {
     'function esc(s){ return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }',
     '</script></body></html>'
   ].join('\n');
-}"""
+}
+
+/* ============================================================================
+ * HALAMAN WEB PRESENSI PEGAWAI (MOBILE-FIRST / IPHONE READY)
+ * Akses melalui URL Web App + ?page=pegawai
+ * ========================================================================== */
+
+function buildPegawaiHtml_() {
+  const needsAuth = isApiSecretRequired();
+  return [
+    '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">',
+    '<meta name="theme-color" content="#0E3C75">',
+    '<meta name="apple-mobile-web-app-capable" content="yes">',
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+    '<meta name="apple-mobile-web-app-title" content="AbsenKu">',
+    '<title>AbsenKu • Satpol PP Prov. Sulteng</title>',
+    '<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">',
+    '<style>',
+    ':root{--navy:#0E3C75;--navy-mid:#164F96;--navy-deep:#072347;--gold:#F2C94C;--emerald:#10B981;--amber:#F59E0B;--bg:#F3F6FA;--card:#fff;--text:#0F172A;--muted:#64748B;--border:#E2E8F0;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}',
+    '*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}',
+    'body{font-family:"Plus Jakarta Sans",-apple-system,sans-serif;background:var(--bg);color:var(--text);padding-top:var(--st);padding-bottom:calc(74px + var(--sb))}',
+    '.mono{font-family:"JetBrains Mono",monospace}.wrap{max-width:540px;margin:0 auto;padding:14px 16px}',
+    '.view{display:none;flex-direction:column;gap:12px}.view.active{display:flex}',
+    '.topbar{display:flex;align-items:center;gap:12px}.badge-logo{width:42px;height:42px;border-radius:12px;background:var(--navy);border:1.5px solid var(--gold);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}',
+    '.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:14px}',
+    '.hero{border-radius:22px;padding:18px;color:#fff;background:linear-gradient(180deg,var(--navy-mid),var(--navy) 55%,var(--navy-deep));display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 22px rgba(7,35,71,.2)}',
+    '.geo-box{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:11px;cursor:pointer}',
+    '.ring{width:136px;height:136px;margin:4px auto;border-radius:50%;border:8px solid rgba(255,255,255,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}',
+    '.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:rgba(255,255,255,.1);padding:10px 8px;border-radius:14px;text-align:center;font-size:11px}',
+    '.btn{width:100%;min-height:48px;border:none;border-radius:14px;font-family:inherit;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}',
+    '.btn-navy{background:var(--navy);color:#fff}.btn-emerald{background:var(--emerald);color:#fff}.btn-gold{background:var(--gold);color:var(--navy-deep)}.btn-outline{background:#fff;color:var(--navy);border:1px solid var(--border)}',
+    '.field{margin-bottom:10px}.field label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px}.field input{width:100%;min-height:44px;border:1px solid #CBD5E1;border-radius:12px;padding:10px 12px;font-size:14px;font-family:inherit}',
+    '.nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--border);padding:6px 8px calc(6px + var(--sb));z-index:20}.nav-in{max-width:540px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}',
+    '.nav button{border:none;background:transparent;color:var(--muted);font-family:inherit;font-size:11.5px;font-weight:700;padding:8px 4px;border-radius:12px;cursor:pointer}.nav button.active{background:#D9E6F7;color:var(--navy)}',
+    '.pill{padding:3px 8px;border-radius:99px;font-size:10.5px;font-weight:800}.ok{background:#D1FAE5;color:#065F46}.warn{background:#FEF3C7;color:#92400E}.nv{background:#DBEAFE;color:#1E40AF}',
+    '.toast{position:fixed;left:50%;bottom:calc(80px + var(--sb));transform:translateX(-50%);background:#0F172A;color:#fff;padding:10px 16px;border-radius:12px;font-size:12.5px;font-weight:600;display:none;z-index:90;max-width:92%}',
+    '.modal{position:fixed;inset:0;background:rgba(7,35,71,.94);color:#fff;z-index:60;display:none;flex-direction:column;padding:16px;gap:12px}.modal.show{display:flex}',
+    '.preview{flex:1;border-radius:20px;overflow:hidden;background:#0A1526;border:2px solid var(--gold);display:flex;align-items:center;justify-content:center}.preview img{width:100%;height:100%;object-fit:cover}',
+    '</style></head><body><div class="wrap">',
+    '<section id="v-beranda" class="view active">',
+    '<div class="topbar"><div class="badge-logo">S</div><div style="flex:1"><div style="font-size:11px;font-weight:700;color:var(--muted)">SATPOL PP SULTENG</div><div style="font-size:18px;font-weight:800">Presensi Pegawai</div></div><span class="pill ok">Sheets Aktif</span></div>',
+    '<div class="card" style="display:flex;align-items:center;gap:12px"><div id="pAv" style="width:48px;height:48px;border-radius:12px;background:#D9E6F7;color:var(--navy);display:flex;align-items:center;justify-content:center;font-weight:800">PE</div><div style="flex:1;min-width:0"><div id="pNm" style="font-weight:800;font-size:15px">Pegawai Satpol PP</div><div id="pNp" class="mono" style="font-size:11.5px;color:var(--muted)">NIP. 198501012010011001</div><div id="pDv" style="font-size:11px;color:var(--muted)">Satpol PP Prov. Sulteng</div></div></div>',
+    '<div class="hero">',
+    '<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:11px;font-weight:800;background:rgba(255,255,255,.16);padding:5px 10px;border-radius:99px">NORMAL</span><span id="clk" class="mono" style="font-weight:700;font-size:14px">--:--:-- WITA</span></div>',
+    '<div><div id="shf" style="font-weight:800;font-size:16px">08:00 - 16:00</div><div id="shfSub" style="font-size:12px;opacity:.8">Senin - Jumat • Toleransi 15 mnt</div></div>',
+    '<div class="geo-box" onclick="scanGps()"><div id="ofc" style="font-weight:800;font-size:12.5px">SATUAN POLISI PAMONG PRAJA PROV. SULTENG</div><div id="radInfo" style="font-size:11px;opacity:.8">Radius 100m • Ketuk untuk segarkan GPS</div><div id="gpsTxt" style="font-size:11.5px;font-weight:700;color:var(--gold);margin-top:3px">Memindai lokasi GPS...</div></div>',
+    '<div class="ring"><span style="font-size:10px;color:var(--gold);font-weight:800;letter-spacing:.8px">KEHADIRAN</span><b id="pct" style="font-size:30px">0%</b><span style="font-size:10px;opacity:.85">HARI KERJA</span></div>',
+    '<div class="slots"><div><div style="opacity:.8">Masuk</div><b id="tIn" class="mono" style="font-size:14px">--:--</b></div><div><div style="opacity:.8">Pulang</div><b id="tOut" class="mono" style="font-size:14px">--:--</b></div><div><div style="opacity:.8">Jarak GPS</div><b id="tDst" class="mono" style="font-size:14px">--</b></div></div>',
+    '</div>',
+    '<button id="ctaBtn" class="btn btn-navy" onclick="openModal()">Check-In Masuk (Selfie &amp; GPS)</button>',
+    '<div class="card" style="font-size:12px;color:var(--muted);line-height:1.45"><b style="color:var(--navy)">Pintasan iPhone:</b> Di Safari ketuk ikon <b>Bagikan</b> &#8593; lalu pilih <b>Tambah ke Layar Utama</b> agar tampil seperti aplikasi.</div>',
+    '</section>',
+    '<section id="v-riwayat" class="view"><div style="font-size:18px;font-weight:800">Riwayat Presensi</div><div id="histList" style="display:flex;flex-direction:column;gap:10px"></div></section>',
+    '<section id="v-pengaturan" class="view"><div style="font-size:18px;font-weight:800">Profil Pegawai</div><div class="card">',
+    '<div class="field"><label>NIP Pegawai</label><input id="iNip"></div>',
+    '<div class="field"><label>Nama Pegawai</label><input id="iNama"></div>',
+    '<div class="field"><label>Jabatan</label><input id="iJab"></div>',
+    '<div class="field"><label>Bidang / Unit</label><input id="iDiv"></div>',
+    '<button class="btn btn-navy" onclick="saveProf()">Simpan Profil Pegawai</button>',
+    '</div></section></div>',
+    '<nav class="nav"><div class="nav-in"><button class="active" data-v="beranda" onclick="go(\'beranda\')">Beranda</button><button data-v="riwayat" onclick="go(\'riwayat\')">Riwayat</button><button data-v="pengaturan" onclick="go(\'pengaturan\')">Profil</button></div></nav>',
+    '<div id="selfieMod" class="modal">',
+    '<div style="display:flex;justify-content:space-between;align-items:center"><b id="mTitle" style="font-size:16px">Verifikasi Selfie &amp; GPS</b><button class="btn-outline" style="padding:8px 14px;border-radius:10px;border:none;font-weight:700" onclick="closeModal()">Tutup</button></div>',
+    '<div id="mGps" style="font-size:12px;background:rgba(255,255,255,.14);padding:10px 12px;border-radius:12px">Memindai GPS...</div>',
+    '<div class="preview"><img id="mImg" style="display:none"><span id="mPh" style="font-size:13px;opacity:.8;padding:20px;text-align:center">Ketuk Ambil Foto Selfie untuk membuka kamera depan HP</span></div>',
+    '<input type="file" id="camInput" accept="image/*" capture="user" style="display:none" onchange="onCamFile(event)">',
+    '<input id="mNote" placeholder="Catatan opsional (mis. Apel Pagi / Tugas Luar)" style="min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;padding:10px 12px;font-family:inherit">',
+    '<button class="btn btn-gold" onclick="document.getElementById(\'camInput\').click()">Ambil Foto Selfie</button>',
+    '<button id="mSend" class="btn btn-emerald" disabled onclick="sendAbsen()">Kirim Presensi ke Sheets</button>',
+    '</div>',
+    '<div id="toast" class="toast"></div>',
+    '<script>',
+    'var KEY="absenku_gas_peg_v1",API_KEY="",NEEDS_AUTH=' + (needsAuth ? 'true' : 'false') + ';',
+    'var prof=JSON.parse(localStorage.getItem(KEY)||"{}");if(!prof.nip)prof={nip:"198501012010011001",nama:"Pegawai Satpol PP",jabatan:"Polisi Pamong Praja",divisi:"Satpol PP Prov. Sulteng"};',
+    'var cfg={officeName:"Satuan Polisi Pamong Praja Prov. Sulteng",latitude:-0.897553,longitude:119.878073,radiusMeters:100,workStart:"08:00",workEnd:"16:00",lateToleranceMinutes:15,workDays:"Senin - Jumat"};',
+    'var gps=null,dist=0,inside=false,recs=[],aType="MASUK",photoB64="";',
+    'window.addEventListener("DOMContentLoaded",function(){if(NEEDS_AUTH){API_KEY=prompt("Masukkan API Secret:")||"";}renderProf();setInterval(tick,1000);tick();scanGps();loadCfg();});',
+    'function tick(){var d=new Date();document.getElementById("clk").textContent=d.toTimeString().slice(0,8)+" WITA";}',
+    'function go(v){document.querySelectorAll(".view").forEach(function(e){e.classList.remove("active")});document.querySelectorAll(".nav button").forEach(function(b){b.classList.remove("active")});document.getElementById("v-"+v).classList.add("active");document.querySelector(".nav button[data-v="+v+"]").classList.add("active");if(v==="riwayat")loadHist();}',
+    'function renderProf(){document.getElementById("pAv").textContent=(prof.nama||"PE").slice(0,2).toUpperCase();document.getElementById("pNm").textContent=prof.nama;document.getElementById("pNp").textContent="NIP. "+prof.nip;document.getElementById("pDv").textContent=prof.jabatan+" • "+prof.divisi;document.getElementById("iNip").value=prof.nip;document.getElementById("iNama").value=prof.nama;document.getElementById("iJab").value=prof.jabatan;document.getElementById("iDiv").value=prof.divisi;}',
+    'function saveProf(){prof={nip:document.getElementById("iNip").value.trim()||"198501012010011001",nama:document.getElementById("iNama").value.trim()||"Pegawai",jabatan:document.getElementById("iJab").value.trim()||"Polisi Pamong Praja",divisi:document.getElementById("iDiv").value.trim()||"Satpol PP Prov. Sulteng"};localStorage.setItem(KEY,JSON.stringify(prof));renderProf();loadHist();msg("Profil disimpan.");}',
+    'function loadCfg(){google.script.run.withSuccessHandler(function(res){if(res&&res.ok&&res.officeConfig){cfg=res.officeConfig;document.getElementById("ofc").textContent=cfg.officeName.toUpperCase();document.getElementById("shf").textContent=cfg.workStart+" - "+cfg.workEnd;document.getElementById("shfSub").textContent=cfg.workDays+" • Toleransi "+cfg.lateToleranceMinutes+" mnt";document.getElementById("radInfo").textContent="Radius "+cfg.radiusMeters+"m • Ketuk untuk segarkan GPS";if(gps)calcDist();}loadHist();}).webGetPegawaiConfig(API_KEY);}',
+    'function loadHist(){google.script.run.withSuccessHandler(function(res){if(res&&res.ok){recs=res.records||[];renderHist();}}).webGetPegawaiHistory({apiKey:API_KEY,nip:prof.nip});}',
+    'function localDate(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}',
+    'function renderHist(){var td=localDate(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});document.getElementById("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";document.getElementById("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";aType=tIn?"PULANG":"MASUK";var btn=document.getElementById("ctaBtn");btn.textContent=tIn?(tOut?"Presensi Ulang (Selfie & GPS)":"Check-Out Pulang (Selfie & GPS)"):"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-emerald":"btn-navy");var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);document.getElementById("pct").textContent=Math.min(100,Math.round(dc*100/wd))+"%";var el=document.getElementById("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--muted)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=r.attendanceStatus==="TEPAT_WAKTU"?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--muted)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.insideRadius?"Dalam Radius":"Luar Radius")+")</div></div>";}).join("");}',
+    'function hav(a,b,c,d){var R=6371000,r=Math.PI/180,dL=(c-a)*r,dN=(d-b)*r,x=Math.sin(dL/2)*Math.sin(dL/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(dN/2)*Math.sin(dN/2);return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}',
+    'function calcDist(){dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));inside=dist<=Number(cfg.radiusMeters||100);var t=Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius")+")";document.getElementById("gpsTxt").textContent=t;document.getElementById("gpsTxt").style.color=inside?"#6EE7B7":"#F2C94C";document.getElementById("tDst").textContent=Math.round(dist)+"m";document.getElementById("mGps").textContent="GPS: "+t+" • Akurasi ±"+Math.round(gps.accuracy||0)+"m";}',
+    'function scanGps(){if(!navigator.geolocation){document.getElementById("gpsTxt").textContent="GPS tidak didukung browser";return;}navigator.geolocation.getCurrentPosition(function(p){gps=p.coords;calcDist();},function(){document.getElementById("gpsTxt").textContent="Izin GPS ditolak / gagal";},{enableHighAccuracy:true,timeout:12000});}',
+    'function openModal(){photoB64="";document.getElementById("mImg").style.display="none";document.getElementById("mPh").style.display="block";document.getElementById("mSend").disabled=true;document.getElementById("mNote").value="";document.getElementById("mTitle").textContent=aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk";document.getElementById("selfieMod").classList.add("show");scanGps();}',
+    'function closeModal(){document.getElementById("selfieMod").classList.remove("show");}',
+    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);document.getElementById("mImg").src=photoB64;document.getElementById("mImg").style.display="block";document.getElementById("mPh").style.display="none";document.getElementById("mSend").disabled=false;};im.src=rd.result;};rd.readAsDataURL(f);}',
+    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(!gps){msg("Tunggu sinyal GPS.");return;}var b=document.getElementById("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=false;b.textContent="Kirim Presensi ke Sheets";if(res&&res.ok){closeModal();msg("Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Gagal kirim.");}}).withFailureHandler(function(err){b.disabled=false;b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside,selfieBase64:photoB64,note:document.getElementById("mNote").value.trim()});}',
+    'function msg(t){var e=document.getElementById("toast");e.textContent=t;e.style.display="block";setTimeout(function(){e.style.display="none";},3800);}',
+    'function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}',
+    '</script></body></html>'
+  ].join('\n');
+}
+"""
 }
