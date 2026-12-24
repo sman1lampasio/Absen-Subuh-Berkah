@@ -1,4 +1,4 @@
-const CACHE_NAME = 'absenku-satpolpp-v1';
+const CACHE_NAME = 'absenku-satpolpp-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -33,6 +33,22 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   // Selalu ambil data Google Apps Script langsung dari jaringan
   if (url.hostname.includes('script.google.com') || url.hostname.includes('script.googleusercontent.com')) {
+    return;
+  }
+
+  // Network-first untuk HTML agar pembaruan di Cloudflare langsung terlihat
+  if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+    );
     return;
   }
 
