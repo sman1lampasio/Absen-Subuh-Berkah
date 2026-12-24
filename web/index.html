@@ -7,10 +7,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="AbsenKu">
+  <meta name="apple-mobile-web-app-title" content="B-INTEG">
   <meta name="format-detection" content="telephone=no">
   <meta name="description" content="Presensi Pegawai Satuan Polisi Pamong Praja Provinsi Sulawesi Tengah dengan verifikasi GPS dan foto selfie.">
-  <title>AbsenKu • Satpol PP Prov. Sulteng</title>
+  <title>B-INTEG • Satpol PP Prov. Sulteng</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -1072,7 +1072,7 @@
         </div>
         <div class="brand-titles">
           <div class="brand-kicker">SATPOL PP</div>
-          <div style="font-size:15px;font-weight:800;color:var(--navy)">AbsenKu</div>
+          <div style="font-size:15px;font-weight:800;color:var(--navy)">B-INTEG</div>
         </div>
       </div>
 
@@ -1120,7 +1120,7 @@
 
         <!-- iPhone Shortcut Banner -->
         <div id="iosInstallBanner" class="ios-banner">
-          <div class="ios-banner-icon"><img src="./apple-touch-icon.png" alt="AbsenKu"></div>
+          <div class="ios-banner-icon"><img src="./apple-touch-icon.png" alt="B-INTEG"></div>
           <div class="ios-banner-text">
             <b>Pasang di Layar Utama iPhone</b>
             <span>Buka penuh seperti aplikasi asli.</span>
@@ -1246,6 +1246,7 @@
               </svg>
               <span id="primaryCtaLabel">Check-In Masuk (Selfie &amp; GPS)</span>
             </button>
+            <div id="geoLockNotice" style="display:none;font-size:12px;color:#B91C1C;background:#FEE2E2;border:1px solid #FECACA;padding:9px 12px;border-radius:12px;line-height:1.4"></div>
             <button id="secondaryCheckInBtn" class="btn btn-outline" style="display:none" onclick="openSelfieModal('MASUK')">
               Check-In Tambahan / Dinas
             </button>
@@ -1345,7 +1346,7 @@
           <div class="card">
             <div class="form-title">Pasang Pintasan di iPhone</div>
             <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;line-height:1.5">
-              Tambahkan AbsenKu ke Layar Utama iPhone melalui browser Safari agar tampil penuh tanpa bilah alamat dan mudah diakses setiap pagi.
+              Tambahkan B-INTEG ke Layar Utama iPhone melalui browser Safari agar tampil penuh tanpa bilah alamat dan mudah diakses setiap pagi.
             </p>
             <button class="btn btn-gold" onclick="openInstallModal()">Panduan Tambah ke Layar Utama</button>
           </div>
@@ -1370,15 +1371,20 @@
           </div>
 
           <div class="card">
-            <div class="form-title">Titik Geofence Kantor</div>
-            <div class="field"><label for="gName">Nama Lokasi Kantor</label><input type="text" id="gName"></div>
+            <div class="form-title">Lokasi Presensi (Dari Dashboard)</div>
+            <p style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:10px">
+              Presensi hanya dapat dilakukan di dalam radius lokasi berikut. Titik lokasi dan radius hanya dapat diubah melalui Dashboard Admin Apps Script.
+            </p>
+            <div class="field"><label for="gName">Nama Lokasi Kantor</label><input type="text" id="gName" readonly style="background:#F1F5F9;color:#334155"></div>
             <div class="grid-2">
-              <div class="field"><label for="gLat">Latitude</label><input type="number" step="0.000001" id="gLat"></div>
-              <div class="field"><label for="gLng">Longitude</label><input type="number" step="0.000001" id="gLng"></div>
+              <div class="field"><label for="gLat">Latitude</label><input type="text" id="gLat" readonly style="background:#F1F5F9;color:#334155"></div>
+              <div class="field"><label for="gLng">Longitude</label><input type="text" id="gLng" readonly style="background:#F1F5F9;color:#334155"></div>
             </div>
-            <div class="field"><label for="gRadius">Radius Toleransi (meter)</label><input type="number" id="gRadius" min="20" max="5000"></div>
-            <button class="btn btn-outline" style="margin-bottom:10px" onclick="fillCurrentGpsToForm()">Gunakan GPS Saat Ini</button>
-            <button class="btn btn-emerald" onclick="saveGeofenceForm()">Simpan Geofence Lokal</button>
+            <div class="field"><label for="gRadius">Radius Diizinkan (meter)</label><input type="text" id="gRadius" readonly style="background:#F1F5F9;color:#334155"></div>
+            <div class="btn-row">
+              <button class="btn btn-outline" onclick="pullConfigFromSheets(false)">Tarik Lokasi</button>
+              <button class="btn btn-primary" onclick="openWebAdmin()">Dashboard Admin</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1444,7 +1450,7 @@
 
       <div id="captureActions">
         <button id="takePhotoBtn" class="btn btn-gold btn-cta" onclick="captureSelfieFrame()">Ambil Foto Selfie</button>
-        <button class="btn btn-outline" style="margin-top:8px;background:rgba(255,255,255,0.10);color:#fff;border-color:rgba(255,255,255,0.28);min-height:44px" onclick="triggerNativeCamera()">Gunakan Kamera Bawaan HP</button>
+        <button id="nativeCamBtn" class="btn btn-outline" style="margin-top:8px;background:rgba(255,255,255,0.10);color:#fff;border-color:rgba(255,255,255,0.28);min-height:44px" onclick="triggerNativeCamera()">Gunakan Kamera Bawaan HP</button>
       </div>
 
       <div id="submitActions" style="display:none">
@@ -1460,7 +1466,7 @@
   <!-- iPhone Shortcut Install Guide Sheet -->
   <div id="installModal" class="dialog-backdrop" onclick="if(event.target===this) closeInstallModal()">
     <div class="dialog-sheet">
-      <div class="sheet-title">Pasang AbsenKu di Layar Utama iPhone</div>
+      <div class="sheet-title">Pasang B-INTEG di Layar Utama iPhone</div>
       <p style="font-size:12.5px;color:var(--muted);margin-bottom:8px">Ikuti 3 langkah berikut di browser <b>Safari</b>:</p>
       <div class="step-item">
         <div class="step-num">1</div>
@@ -1472,7 +1478,7 @@
       </div>
       <div class="step-item">
         <div class="step-num">3</div>
-        <div class="step-text">Pastikan nama pintasan adalah <b>AbsenKu</b>, lalu ketuk <b>Tambah (Add)</b> di kanan atas.</div>
+        <div class="step-text">Pastikan nama pintasan adalah <b>B-INTEG</b>, lalu ketuk <b>Tambah (Add)</b> di kanan atas.</div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);background:#F1F5F9;padding:10px 12px;border-radius:10px;margin:10px 0 14px">
         Izinkan akses <b>Lokasi (GPS)</b> dan <b>Kamera</b> saat pertama kali membuka pintasan agar verifikasi presensi berjalan akurat.
@@ -1711,6 +1717,68 @@
       );
     }
 
+    function updateGpsLockControls() {
+      const cta = document.getElementById('primaryCtaBtn');
+      const ctaLabel = document.getElementById('primaryCtaLabel');
+      const secBtn = document.getElementById('secondaryCheckInBtn');
+      const lockNotice = document.getElementById('geoLockNotice');
+      const takeBtn = document.getElementById('takePhotoBtn');
+      const nativeBtn = document.getElementById('nativeCamBtn');
+      const submitBtn = document.getElementById('submitAttendanceBtn');
+      const maxR = Number(state.geofence.radiusMeters || 100);
+      const hasGps = Boolean(gpsState.reading && !gpsState.error);
+      const allowed = hasGps && Boolean(gpsState.insideRadius);
+
+      const today = getTodayIso();
+      const todayIn = state.records.find((r) => r.date === today && r.type === 'MASUK');
+      const todayOut = state.records.find((r) => r.date === today && r.type === 'PULANG');
+
+      if (cta && ctaLabel) {
+        if (!hasGps) {
+          cta.disabled = false;
+          cta.className = 'btn btn-primary btn-cta';
+          ctaLabel.textContent = gpsState.loading ? 'Memindai Lokasi GPS...' : 'Perbarui GPS untuk Presensi';
+          if (lockNotice) {
+            lockNotice.style.display = gpsState.error ? 'block' : 'none';
+            lockNotice.textContent = gpsState.error || '';
+          }
+        } else if (!gpsState.insideRadius) {
+          const d = Math.round(gpsState.distanceMeters || 0);
+          cta.disabled = true;
+          cta.className = 'btn btn-cta';
+          cta.style.background = '#FEE2E2';
+          cta.style.color = '#B91C1C';
+          ctaLabel.textContent = 'Di Luar Lokasi (' + d + 'm / maks ' + maxR + 'm)';
+          if (lockNotice) {
+            lockNotice.style.display = 'block';
+            lockNotice.textContent = 'Presensi hanya dapat dilakukan di dalam radius ' + maxR + 'm dari lokasi yang ditentukan di Dashboard Admin.';
+          }
+        } else {
+          cta.disabled = false;
+          cta.style.background = '';
+          cta.style.color = '';
+          if (!todayIn) {
+            cta.className = 'btn btn-primary btn-cta';
+            ctaLabel.textContent = 'Check-In Masuk (Selfie & GPS)';
+          } else if (!todayOut) {
+            cta.className = 'btn btn-emerald btn-cta';
+            ctaLabel.textContent = 'Check-Out Pulang (Selfie & GPS)';
+          } else {
+            cta.className = 'btn btn-emerald btn-cta';
+            ctaLabel.textContent = 'Presensi Ulang (Selfie & GPS)';
+          }
+          if (lockNotice) lockNotice.style.display = 'none';
+        }
+      }
+      if (secBtn) {
+        secBtn.disabled = !allowed;
+        secBtn.style.opacity = allowed ? '1' : '0.5';
+      }
+      if (takeBtn) takeBtn.disabled = !allowed;
+      if (nativeBtn) nativeBtn.disabled = !allowed;
+      if (submitBtn) submitBtn.disabled = !allowed || !capturedDataUrl;
+    }
+
     function renderGpsUi() {
       const inline = document.getElementById('geoStatusInline');
       const textEl = document.getElementById('geoStatusText');
@@ -1718,12 +1786,14 @@
       const badgeEl = document.getElementById('slotGpsBadge');
       const iconEl = document.getElementById('slotGpsIcon');
       const modalBanner = document.getElementById('modalGpsBanner');
+      const maxR = Number(state.geofence.radiusMeters || 100);
 
       if (gpsState.loading) {
         inline.className = 'geo-status';
         textEl.textContent = 'Memindai satelit GPS...';
         modalBanner.className = 'gps-banner';
         modalBanner.textContent = 'Mendeteksi lokasi GPS akurat...';
+        updateGpsLockControls();
         return;
       }
       if (gpsState.error || !gpsState.reading) {
@@ -1735,6 +1805,7 @@
         iconEl.className = 'slot-circle';
         modalBanner.className = 'gps-banner warn';
         modalBanner.textContent = gpsState.error || 'Sinyal GPS belum tersedia. Ketuk refresh di kanan atas.';
+        updateGpsLockControls();
         return;
       }
 
@@ -1742,22 +1813,25 @@
       const acc = Math.round(gpsState.reading.accuracy || 0);
       if (gpsState.insideRadius) {
         inline.className = 'geo-status ok';
-        textEl.textContent = 'Dalam Radius (' + d + 'm) • GPS Akurat';
+        textEl.textContent = 'Dalam Radius (' + d + 'm / maks ' + maxR + 'm) • GPS Akurat';
         badgeEl.textContent = 'Dalam Radius';
         badgeEl.className = 'slot-badge ok';
         iconEl.className = 'slot-circle ok';
         modalBanner.className = 'gps-banner ok';
-        modalBanner.textContent = 'Dalam Radius Kantor (' + d + ' m) • Akurasi ±' + acc + ' m';
+        modalBanner.textContent = 'Dalam Radius Kantor (' + d + ' m / maks ' + maxR + ' m) • Akurasi ±' + acc + ' m';
       } else {
         inline.className = 'geo-status';
-        textEl.textContent = 'Luar Radius (' + d + 'm) • Terpantau';
-        badgeEl.textContent = 'Luar Radius';
+        textEl.textContent = 'Luar Lokasi (' + d + 'm, maks ' + maxR + 'm) • Dikunci';
+        textEl.style.color = '#FCA5A5';
+        badgeEl.textContent = 'Dikunci';
         badgeEl.className = 'slot-badge warn';
         iconEl.className = 'slot-circle warn';
         modalBanner.className = 'gps-banner warn';
-        modalBanner.textContent = 'Di Luar Radius (' + d + ' m) • Akurasi ±' + acc + ' m';
+        modalBanner.textContent = 'Di Luar Lokasi Dashboard (' + d + ' m, maks ' + maxR + ' m) • Presensi dikunci';
       }
+      if (gpsState.insideRadius) textEl.style.color = '';
       distEl.textContent = d + 'm';
+      updateGpsLockControls();
     }
 
     function renderAll() {
@@ -1966,6 +2040,22 @@
     }
 
     function openSelfieModal(forceType) {
+      if (!gpsState.reading) {
+        showToast('Mengambil lokasi GPS terlebih dahulu...');
+        refreshGps(true);
+        return;
+      }
+      const distCheck = haversineMeters(
+        gpsState.reading.latitude, gpsState.reading.longitude,
+        Number(state.geofence.latitude), Number(state.geofence.longitude)
+      );
+      gpsState.distanceMeters = distCheck;
+      gpsState.insideRadius = distCheck <= Number(state.geofence.radiusMeters || 100);
+      if (!gpsState.insideRadius) {
+        renderGpsUi();
+        showToast('Presensi ditolak! Anda di luar lokasi dashboard (' + Math.round(distCheck) + 'm, maks ' + state.geofence.radiusMeters + 'm).');
+        return;
+      }
       activeAttendanceType = forceType || activeAttendanceType || 'MASUK';
       capturedDataUrl = '';
       document.getElementById('attendanceNote').value = '';
@@ -1998,7 +2088,7 @@
       guide.style.display = 'block';
       hint.style.display = 'block';
       hint.textContent = 'Posisikan wajah di dalam bingkai';
-      takeBtn.disabled = false;
+      updateGpsLockControls();
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         showCameraFallback();
@@ -2083,6 +2173,7 @@
       document.getElementById('cameraStage').classList.add('captured');
       document.getElementById('captureActions').style.display = 'none';
       document.getElementById('submitActions').style.display = 'block';
+      updateGpsLockControls();
     }
 
     function retakeSelfie() {
@@ -2097,6 +2188,19 @@
     async function submitAttendance() {
       if (!capturedDataUrl) { showToast('Ambil foto selfie terlebih dahulu.'); return; }
       if (!gpsState.reading) { showToast('Lokasi GPS belum tersedia. Perbarui GPS.'); return; }
+
+      const verifiedDist = haversineMeters(
+        gpsState.reading.latitude, gpsState.reading.longitude,
+        Number(state.geofence.latitude), Number(state.geofence.longitude)
+      );
+      const maxR = Number(state.geofence.radiusMeters || 100);
+      gpsState.distanceMeters = verifiedDist;
+      gpsState.insideRadius = verifiedDist <= maxR;
+      if (!gpsState.insideRadius) {
+        renderGpsUi();
+        showToast('Presensi ditolak! Di luar lokasi dashboard (' + Math.round(verifiedDist) + 'm, maks ' + maxR + 'm).');
+        return;
+      }
 
       const btn = document.getElementById('submitAttendanceBtn');
       btn.disabled = true;
@@ -2116,8 +2220,8 @@
         time: timeStr,
         latitude: gpsState.reading.latitude,
         longitude: gpsState.reading.longitude,
-        distanceMeters: Number(gpsState.distanceMeters || 0),
-        insideRadius: Boolean(gpsState.insideRadius),
+        distanceMeters: Number(verifiedDist),
+        insideRadius: true,
         attendanceStatus: status,
         selfieUrl: '',
         localSelfie: capturedDataUrl,
@@ -2133,7 +2237,7 @@
             id: record.id, date: record.date, time: record.time,
             nip: record.nip, nama: record.nama, jabatan: record.jabatan, divisi: record.divisi,
             latitude: record.latitude, longitude: record.longitude,
-            distanceMeters: record.distanceMeters, insideRadius: record.insideRadius,
+            distanceMeters: record.distanceMeters, insideRadius: true,
             attendanceStatus: record.attendanceStatus,
             selfieBase64: capturedDataUrl,
             note: record.note
@@ -2143,7 +2247,11 @@
             if (res.record && res.record.selfieUrl) record.selfieUrl = res.record.selfieUrl;
             showToast('Presensi berhasil dikirim ke Google Sheets!');
           } else {
-            showToast('Tersimpan lokal: ' + ((res && res.message) || 'Gagal kirim ke Sheets.'));
+            btn.disabled = false;
+            btn.textContent = 'Kirim Presensi';
+            showToast((res && res.message) || 'Presensi ditolak oleh server.');
+            pullConfigFromSheets(true);
+            return;
           }
         } catch (err) {
           showToast('Offline. Presensi disimpan lokal untuk disinkronkan nanti.');
@@ -2306,10 +2414,17 @@
           state.profile.shiftEnd = c.workEnd || state.profile.shiftEnd;
           state.profile.lateToleranceMinutes = Number(c.lateToleranceMinutes != null ? c.lateToleranceMinutes : state.profile.lateToleranceMinutes);
           state.profile.workDays = c.workDays || state.profile.workDays;
+          if (gpsState.reading) {
+            gpsState.distanceMeters = haversineMeters(
+              gpsState.reading.latitude, gpsState.reading.longitude,
+              Number(state.geofence.latitude), Number(state.geofence.longitude)
+            );
+            gpsState.insideRadius = gpsState.distanceMeters <= Number(state.geofence.radiusMeters || 100);
+          }
           saveState();
           fillSettingsForms();
           renderAll();
-          if (!silent) showToast('Jadwal & titik kantor disinkronkan.');
+          if (!silent) showToast('Jadwal & titik lokasi dashboard disinkronkan.');
         }
       } catch (e) {
         if (!silent) showToast('Gagal menarik jadwal dari Sheets.');

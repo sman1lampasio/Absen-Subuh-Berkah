@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "AbsenKu"
+rootProject.name = "B-INTEG"
 
 include(":app")

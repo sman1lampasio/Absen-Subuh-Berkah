@@ -133,6 +133,7 @@ fun AbsenKuRoot(
         SelfieCaptureScreen(
             attendanceType = activeSelfieType!!,
             officeName = geofence.officeName,
+            maxRadiusMeters = geofence.radiusMeters,
             locationReading = gpsState.reading,
             distanceMeters = gpsState.distanceMeters,
             insideRadius = gpsState.insideRadius,

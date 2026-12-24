@@ -96,6 +96,7 @@ import java.util.Locale
 fun SelfieCaptureScreen(
     attendanceType: String,
     officeName: String,
+    maxRadiusMeters: Int,
     locationReading: LocationReading?,
     distanceMeters: Double?,
     insideRadius: Boolean,
@@ -201,6 +202,7 @@ fun SelfieCaptureScreen(
             GpsVerificationBanner(
                 locationReading = locationReading,
                 distanceMeters = distanceMeters,
+                maxRadiusMeters = maxRadiusMeters,
                 insideRadius = insideRadius
             )
 
@@ -272,7 +274,7 @@ fun SelfieCaptureScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "AbsenKu menggunakan kamera depan untuk verifikasi foto selfie saat check-in dan check-out.",
+                            text = "B-INTEG menggunakan kamera depan untuk verifikasi foto selfie saat check-in dan check-out.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.78f),
                             textAlign = TextAlign.Center
@@ -336,7 +338,7 @@ fun SelfieCaptureScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (capturedFilePath == null) {
-                    val canTakePhoto = hasCameraPermission && !isCapturing && locationReading != null && !locationReading.isMocked
+                    val canTakePhoto = hasCameraPermission && !isCapturing && locationReading != null && !locationReading.isMocked && insideRadius
                     Button(
                         onClick = {
                             isCapturing = true
@@ -390,6 +392,7 @@ fun SelfieCaptureScreen(
                                 text = when {
                                     locationReading == null -> "Menunggu Sinyal GPS..."
                                     locationReading.isMocked -> "Fake GPS Terdeteksi"
+                                    !insideRadius -> "Di Luar Lokasi (${distanceMeters?.toInt() ?: 0}m / maks ${maxRadiusMeters}m)"
                                     else -> "Ambil Foto Selfie"
                                 },
                                 fontWeight = FontWeight.Bold,
@@ -442,7 +445,7 @@ fun SelfieCaptureScreen(
                                 val path = capturedFilePath ?: return@Button
                                 onConfirmSubmit(path, noteText)
                             },
-                            enabled = !isSubmitting,
+                            enabled = !isSubmitting && locationReading != null && !locationReading.isMocked && insideRadius,
                             modifier = Modifier
                                 .weight(1.7f)
                                 .height(52.dp)
@@ -450,7 +453,9 @@ fun SelfieCaptureScreen(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = EmeraldVerified,
-                                contentColor = Color.White
+                                contentColor = Color.White,
+                                disabledContainerColor = Color.White.copy(alpha = 0.18f),
+                                disabledContentColor = Color.White.copy(alpha = 0.55f)
                             )
                         ) {
                             if (isSubmitting) {
@@ -464,7 +469,10 @@ fun SelfieCaptureScreen(
                             } else {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Kirim Presensi", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (insideRadius) "Kirim Presensi" else "Di Luar Lokasi",
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -478,27 +486,26 @@ fun SelfieCaptureScreen(
 private fun GpsVerificationBanner(
     locationReading: LocationReading?,
     distanceMeters: Double?,
+    maxRadiusMeters: Int,
     insideRadius: Boolean
 ) {
     val bgColor = when {
         locationReading == null -> Color.White.copy(alpha = 0.12f)
-        locationReading.isMocked -> CrimsonError.copy(alpha = 0.25f)
-        insideRadius -> EmeraldVerified.copy(alpha = 0.22f)
-        else -> AmberWarning.copy(alpha = 0.22f)
+        locationReading.isMocked || !insideRadius -> CrimsonError.copy(alpha = 0.25f)
+        else -> EmeraldVerified.copy(alpha = 0.22f)
     }
     val borderColor = when {
         locationReading == null -> Color.White.copy(alpha = 0.2f)
-        locationReading.isMocked -> CrimsonError
-        insideRadius -> EmeraldVerified
-        else -> AmberWarning
+        locationReading.isMocked || !insideRadius -> CrimsonError
+        else -> EmeraldVerified
     }
     val statusText = when {
         locationReading == null -> "Mendeteksi lokasi GPS akurat..."
         locationReading.isMocked -> "Lokasi palsu (Fake GPS) terdeteksi! Nonaktifkan agar dapat presensi."
         distanceMeters != null && insideRadius ->
-            "Dalam Radius Kantor (${distanceMeters.toInt()} m) • Akurasi ±${locationReading.accuracyMeters.toInt()} m"
+            "Dalam Radius Kantor (${distanceMeters.toInt()} m / maks $maxRadiusMeters m) • Akurasi ±${locationReading.accuracyMeters.toInt()} m"
         distanceMeters != null ->
-            "Di Luar Radius (${distanceMeters.toInt()} m) • Akan ditandai di laporan Admin"
+            "Di Luar Lokasi Dashboard (${distanceMeters.toInt()} m, maks $maxRadiusMeters m) • Presensi dikunci"
         else -> "Koordinat GPS aktif"
     }
 

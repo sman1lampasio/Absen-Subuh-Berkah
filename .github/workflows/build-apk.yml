@@ -1,4 +1,4 @@
-name: Build AbsenKu APK
+name: Build B-INTEG APK
 
 on:
   push:
@@ -32,8 +32,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload AbsenKu APK
+      - name: Upload B-INTEG APK
         uses: actions/upload-artifact@v4
         with:
-          name: AbsenKu-SatpolPP-Sulteng
+          name: B-INTEG-SatpolPP-Sulteng
           path: app/build/outputs/apk/debug/app-debug.apk

@@ -22,9 +22,10 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 data class SubmitResult(
-    val record: AttendanceRecord,
+    val record: AttendanceRecord?,
     val syncedToSheets: Boolean,
-    val message: String
+    val message: String,
+    val accepted: Boolean = true
 )
 
 class AttendanceRepository(
@@ -122,7 +123,22 @@ class AttendanceRepository(
         note: String
     ): SubmitResult {
         val profile = preferencesStore.employeeProfile.first()
+        val geofence = preferencesStore.officeGeofence.first()
         val backend = preferencesStore.backendConfig.first()
+
+        // Re-verify geofence distance strictly against dashboard configuration
+        val computedDistance = com.example.util.LocationHelper.calculateDistanceMeters(
+            latitude, longitude, geofence.latitude, geofence.longitude
+        )
+        val verifiedInside = computedDistance <= geofence.radiusMeters.toDouble()
+        if (!verifiedInside) {
+            return SubmitResult(
+                record = null,
+                syncedToSheets = false,
+                accepted = false,
+                message = "Presensi ditolak! Anda berada di luar lokasi dashboard (${computedDistance.roundToInt()} m, maks ${geofence.radiusMeters} m)."
+            )
+        }
 
         val now = Date()
         val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
@@ -138,7 +154,7 @@ class AttendanceRepository(
         }
 
         val recordId = UUID.randomUUID().toString()
-        val roundedDistance = (distanceMeters * 10.0).roundToInt() / 10.0
+        val roundedDistance = (computedDistance * 10.0).roundToInt() / 10.0
 
         val baseRecord = AttendanceRecord(
             id = recordId,
@@ -152,7 +168,7 @@ class AttendanceRepository(
             latitude = latitude,
             longitude = longitude,
             distanceMeters = roundedDistance,
-            insideRadius = insideRadius,
+            insideRadius = true,
             attendanceStatus = computedStatus,
             selfieUrl = "",
             localSelfiePath = selfieFilePath,
@@ -161,9 +177,8 @@ class AttendanceRepository(
             createdAtIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(now)
         )
 
-        preferencesStore.upsertLocalRecord(baseRecord)
-
         if (!backend.isConfigured) {
+            preferencesStore.upsertLocalRecord(baseRecord)
             return SubmitResult(
                 record = baseRecord,
                 syncedToSheets = false,
@@ -191,7 +206,7 @@ class AttendanceRepository(
             latitude = latitude,
             longitude = longitude,
             distanceMeters = roundedDistance,
-            insideRadius = insideRadius,
+            insideRadius = true,
             attendanceStatus = computedStatus,
             selfieBase64 = selfieBase64,
             note = note.trim()
@@ -209,21 +224,25 @@ class AttendanceRepository(
                     SubmitResult(
                         record = syncedRecord,
                         syncedToSheets = true,
-                        message = resp.message ?: "Presensi & foto selfie tersinkron ke Google Sheets."
+                        message = resp.message ?: "Presensi & foto selfie tersinkron ke Google Sheets.",
+                        accepted = true
                     )
                 } else {
                     SubmitResult(
-                        record = baseRecord,
+                        record = null,
                         syncedToSheets = false,
-                        message = "Disimpan lokal. Gagal kirim ke Sheets: ${resp.message ?: "Kesalahan server"}"
+                        message = resp.message ?: "Presensi ditolak oleh server.",
+                        accepted = false
                     )
                 }
             },
             onFailure = { err ->
+                preferencesStore.upsertLocalRecord(baseRecord)
                 SubmitResult(
                     record = baseRecord,
                     syncedToSheets = false,
-                    message = "Disimpan lokal (offline). ${err.localizedMessage ?: "Gagal terhubung ke Apps Script"}"
+                    message = "Disimpan lokal (offline). ${err.localizedMessage ?: "Gagal terhubung ke Apps Script"}",
+                    accepted = true
                 )
             }
         )

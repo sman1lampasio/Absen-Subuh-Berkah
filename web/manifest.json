@@ -1,6 +1,6 @@
 {
-  "name": "AbsenKu - Satpol PP Prov. Sulteng",
-  "short_name": "AbsenKu",
+  "name": "B-INTEG - Satpol PP Prov. Sulteng",
+  "short_name": "B-INTEG",
   "description": "Aplikasi Presensi Pegawai Satuan Polisi Pamong Praja Provinsi Sulawesi Tengah dengan verifikasi GPS dan foto selfie.",
   "lang": "id",
   "start_url": "./index.html",

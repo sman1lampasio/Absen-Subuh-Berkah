@@ -380,16 +380,25 @@ fun BerandaScreen(
             // Primary Selfie & GPS Check-In / Check-Out CTA
             item {
                 val primaryType = if (todayCheckIn == null) AttendanceType.MASUK else AttendanceType.PULANG
-                val primaryLabel = if (todayCheckIn == null) {
-                    "Check-In Masuk (Selfie & GPS)"
-                } else if (todayCheckOut == null) {
-                    "Check-Out Pulang (Selfie & GPS)"
-                } else {
-                    "Presensi Ulang (Selfie & GPS)"
+                val hasValidGps = gpsState.reading != null && !gpsState.reading.isMocked
+                val canAttendNow = hasLocationPermission && hasValidGps && gpsState.insideRadius
+                val primaryLabel = when {
+                    !hasLocationPermission -> "Aktifkan Izin Lokasi untuk Presensi"
+                    gpsState.reading == null -> "Menunggu Sinyal GPS..."
+                    gpsState.reading.isMocked -> "Fake GPS Terdeteksi (Dikunci)"
+                    !gpsState.insideRadius -> "Di Luar Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m / maks ${geofence.radiusMeters}m)"
+                    todayCheckIn == null -> "Check-In Masuk (Selfie & GPS)"
+                    todayCheckOut == null -> "Check-Out Pulang (Selfie & GPS)"
+                    else -> "Presensi Ulang (Selfie & GPS)"
                 }
-                val primaryColor = if (todayCheckIn == null) NavyPrimary else EmeraldVerified
+                val primaryColor = when {
+                    !hasLocationPermission -> NavyPrimary
+                    !canAttendNow -> CrimsonError
+                    todayCheckIn == null -> NavyPrimary
+                    else -> EmeraldVerified
+                }
 
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
                             if (!hasLocationPermission) {
@@ -399,10 +408,13 @@ fun BerandaScreen(
                                         Manifest.permission.ACCESS_COARSE_LOCATION
                                     )
                                 )
+                            } else if (gpsState.reading == null) {
+                                onRefreshGps()
                             } else {
                                 onStartSelfieAttendance(primaryType)
                             }
                         },
+                        enabled = !hasLocationPermission || gpsState.reading == null || canAttendNow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)
@@ -410,24 +422,43 @@ fun BerandaScreen(
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = primaryColor,
-                            contentColor = Color.White
+                            contentColor = Color.White,
+                            disabledContainerColor = CrimsonError.copy(alpha = 0.14f),
+                            disabledContentColor = CrimsonError
                         )
                     ) {
                         Icon(
-                            imageVector = if (primaryType == AttendanceType.MASUK) Icons.Default.CameraAlt else Icons.Default.Logout,
+                            imageVector = when {
+                                !hasLocationPermission -> Icons.Default.MyLocation
+                                !canAttendNow -> Icons.Default.Lock
+                                primaryType == AttendanceType.MASUK -> Icons.Default.CameraAlt
+                                else -> Icons.Default.Logout
+                            },
                             contentDescription = null
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = primaryLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (hasLocationPermission && !canAttendNow && gpsState.reading != null) {
+                        Text(
+                            text = "Presensi hanya dapat dilakukan di dalam radius ${geofence.radiusMeters}m dari lokasi yang ditentukan di Dashboard Admin.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CrimsonError,
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
 
                     if (todayCheckIn != null && todayCheckOut == null) {
                         OutlinedButton(
                             onClick = { onStartSelfieAttendance(AttendanceType.MASUK) },
+                            enabled = canAttendNow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -961,7 +992,7 @@ private fun GpsStatusInlineText(
         gpsState.insideRadius ->
             EmeraldVerified to "Dalam Radius (${gpsState.distanceMeters?.toInt() ?: 0}m) • GPS Terverifikasi"
         else ->
-            AmberWarning to "Luar Radius (${gpsState.distanceMeters?.toInt() ?: 0}m) • Terpantau Admin"
+            CrimsonError to "Luar Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m) • Presensi Dikunci"
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {

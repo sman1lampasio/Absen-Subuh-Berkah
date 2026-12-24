@@ -174,6 +174,13 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
             onComplete(false)
             return
         }
+        val maxRadius = officeGeofence.value.radiusMeters
+        if (!gps.insideRadius) {
+            val d = gps.distanceMeters?.toInt() ?: 0
+            _feedbackMessage.value = "Presensi hanya bisa dilakukan di lokasi dashboard ($d m dari titik kantor, maks $maxRadius m)."
+            onComplete(false)
+            return
+        }
 
         viewModelScope.launch {
             _isSubmitting.value = true
@@ -188,7 +195,7 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
             )
             _isSubmitting.value = false
             _feedbackMessage.value = result.message
-            onComplete(true)
+            onComplete(result.accepted)
         }
     }
 

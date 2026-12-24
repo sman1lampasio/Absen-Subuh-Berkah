@@ -415,7 +415,7 @@ fun PengaturanScreen(
                 }
             }
 
-            // 3. Office Geofence Card
+            // 3. Office Geofence Card (Read-only, controlled via Dashboard Admin)
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -431,107 +431,73 @@ fun PengaturanScreen(
                             Icon(Icons.Default.LocationOn, contentDescription = null, tint = NavyPrimary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Titik Geofence Presensi Kantor",
+                                text = "Lokasi Presensi (Dari Dashboard)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
-                        OutlinedTextField(
-                            value = officeName,
-                            onValueChange = { officeName = it },
-                            label = { Text("Nama Lokasi Kantor") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = officeLat,
-                                onValueChange = { officeLat = it },
-                                label = { Text("Latitude") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = officeLng,
-                                onValueChange = { officeLng = it },
-                                label = { Text("Longitude") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        OutlinedTextField(
-                            value = radiusStr,
-                            onValueChange = { radiusStr = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("Radius Toleransi (meter)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                        Text(
+                            text = "Presensi hanya dapat dilakukan di dalam radius lokasi berikut. Titik lokasi dan radius hanya dapat diubah melalui Dashboard Admin Apps Script.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        OutlinedButton(
-                            onClick = {
-                                val current = gpsState.reading
-                                if (current != null) {
-                                    officeLat = String.format(Locale.US, "%.6f", current.latitude)
-                                    officeLng = String.format(Locale.US, "%.6f", current.longitude)
-                                } else {
-                                    onRefreshGps()
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                            shape = RoundedCornerShape(12.dp)
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (gpsState.reading != null) {
-                                    "Gunakan Koordinat GPS Saat Ini"
-                                } else {
-                                    "Deteksi GPS Saat Ini"
-                                },
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = geofence.officeName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "Koordinat: %.6f, %.6f", geofence.latitude, geofence.longitude),
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Radius Diizinkan: ${geofence.radiusMeters} meter",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NavyPrimary
+                                )
+                            }
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = {
-                                    val lat = officeLat.toDoubleOrNull() ?: geofence.latitude
-                                    val lng = officeLng.toDoubleOrNull() ?: geofence.longitude
-                                    val rad = radiusStr.toIntOrNull() ?: geofence.radiusMeters
-                                    onSaveGeofence(
-                                        OfficeGeofence(officeName, lat, lng, rad),
-                                        false
-                                    )
-                                },
-                                modifier = Modifier.weight(1f).height(48.dp),
+                            OutlinedButton(
+                                onClick = onPullConfigFromSheets,
+                                enabled = backendConfig.isConfigured,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("sync_geofence_dashboard_button"),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Simpan Lokal", fontWeight = FontWeight.Bold)
+                                Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Tarik Lokasi", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (backendConfig.isConfigured) {
                                 Button(
                                     onClick = {
-                                        val lat = officeLat.toDoubleOrNull() ?: geofence.latitude
-                                        val lng = officeLng.toDoubleOrNull() ?: geofence.longitude
-                                        val rad = radiusStr.toIntOrNull() ?: geofence.radiusMeters
-                                        onSaveGeofence(
-                                            OfficeGeofence(officeName, lat, lng, rad),
-                                            true
-                                        )
+                                        val uri = Uri.parse(backendConfig.appsScriptUrl.trim())
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                                     },
                                     modifier = Modifier.weight(1f).height(48.dp),
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified)
+                                    colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary)
                                 ) {
-                                    Text("Simpan ke Sheets", fontWeight = FontWeight.Bold)
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Dashboard", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -600,7 +566,7 @@ fun PengaturanScreen(
                 Button(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("AbsenKu Code.gs", AppsScriptTemplate.CODE_GS))
+                        clipboard.setPrimaryClip(ClipData.newPlainText("B-INTEG Code.gs", AppsScriptTemplate.CODE_GS))
                         copiedBanner = true
                     }
                 ) {

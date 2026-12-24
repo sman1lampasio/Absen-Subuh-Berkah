@@ -1,8 +1,9 @@
 package com.example.data.network
 
 object AppsScriptTemplate {
-    const val CODE_GS = """/**
- * AbsenKu - Google Apps Script Backend + Portal Web Admin
+    val CODE_GS: String = """
+/**
+ * B-INTEG - Google Apps Script Backend + Portal Web Admin
  * Khusus Pegawai Satuan Polisi Pamong Praja Provinsi Sulawesi Tengah
  *
  * Cara Setup:
@@ -11,7 +12,7 @@ object AppsScriptTemplate {
  * 3. Klik Terapkan (Deploy) -> Deployment baru -> Jenis: Aplikasi Web
  * 4. Eksekusi sebagai: Saya (Me), Yang memiliki akses: Siapa saja (Anyone)
  * 5. Salin URL Web App:
- *    - Masukkan ke aplikasi Android AbsenKu -> Pengaturan
+ *    - Masukkan ke aplikasi Android B-INTEG -> Pengaturan
  *    - Buka URL Web App yang sama di browser untuk mengakses Halaman Web Admin!
  */
 
@@ -84,7 +85,7 @@ function doGet(e) {
     if (params.page === 'pegawai' || params.mode === 'app') {
       getOrCreateSheets();
       return HtmlService.createHtmlOutput(buildPegawaiHtml_())
-        .setTitle('AbsenKu • Satpol PP Prov. Sulteng')
+        .setTitle('B-INTEG • Satpol PP Prov. Sulteng')
         .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
         .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
     }
@@ -92,7 +93,7 @@ function doGet(e) {
     if (!params.action || params.page === 'admin') {
       getOrCreateSheets();
       return HtmlService.createHtmlOutput(buildAdminHtml_())
-        .setTitle('AbsenKu • Portal Admin Satpol PP Sulteng')
+        .setTitle('B-INTEG • Portal Admin Satpol PP Sulteng')
         .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
         .addMetaTag('viewport', 'width=device-width, initial-scale=1');
     }
@@ -153,14 +154,18 @@ function doPost(e) {
       const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
       const tipe = (action === 'checkout') ? 'PULANG' : 'MASUK';
 
+      const config = readOfficeConfig(pengaturan);
+      const geo = checkGeofence_(body.latitude, body.longitude, config);
+      if (!geo.ok) {
+        return jsonResponse({ ok: false, message: geo.message, distanceMeters: geo.distance, insideRadius: false });
+      }
+
       let selfieUrl = body.selfieUrl || '';
       if (body.selfieBase64 && body.selfieBase64.length > 20) {
         selfieUrl = saveSelfieToDrive(body.selfieBase64, body.nip || 'PEG', dateStr, tipe);
       }
 
-      const config = readOfficeConfig(pengaturan);
-      const insideRadius = Boolean(body.insideRadius);
-      const radiusStatus = insideRadius ? 'DALAM_RADIUS' : 'LUAR_RADIUS';
+      const radiusStatus = 'DALAM_RADIUS';
       const attendanceStatus = body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes);
 
       absensi.appendRow([
@@ -172,9 +177,9 @@ function doPost(e) {
         body.divisi || '-',
         tipe,
         timeStr,
-        Number(body.latitude || 0),
-        Number(body.longitude || 0),
-        Number(body.distanceMeters || 0),
+        geo.lat,
+        geo.lng,
+        geo.distance,
         radiusStatus,
         attendanceStatus,
         selfieUrl,
@@ -196,10 +201,10 @@ function doPost(e) {
           divisi: body.divisi || '-',
           type: tipe,
           time: timeStr,
-          latitude: Number(body.latitude || 0),
-          longitude: Number(body.longitude || 0),
-          distanceMeters: Number(body.distanceMeters || 0),
-          insideRadius: insideRadius,
+          latitude: geo.lat,
+          longitude: geo.lng,
+          distanceMeters: geo.distance,
+          insideRadius: true,
           attendanceStatus: attendanceStatus,
           selfieUrl: selfieUrl,
           note: body.note || '',
@@ -320,21 +325,24 @@ function webSubmitAttendance(body) {
     const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
     const tipe = (body.type === 'PULANG') ? 'PULANG' : 'MASUK';
 
+    const config = readOfficeConfig(pengaturan);
+    const geo = checkGeofence_(body.latitude, body.longitude, config);
+    if (!geo.ok) {
+      return { ok: false, message: geo.message, distanceMeters: geo.distance, insideRadius: false };
+    }
+
     let selfieUrl = body.selfieUrl || '';
     if (body.selfieBase64 && body.selfieBase64.length > 20) {
       selfieUrl = saveSelfieToDrive(body.selfieBase64, body.nip || 'PEG', dateStr, tipe);
     }
 
-    const config = readOfficeConfig(pengaturan);
-    const insideRadius = Boolean(body.insideRadius);
-    const radiusStatus = insideRadius ? 'DALAM_RADIUS' : 'LUAR_RADIUS';
+    const radiusStatus = 'DALAM_RADIUS';
     const attendanceStatus = body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes);
 
     absensi.appendRow([
       id, dateStr, body.nip || '-', body.nama || 'Pegawai',
       body.jabatan || '-', body.divisi || '-', tipe, timeStr,
-      Number(body.latitude || 0), Number(body.longitude || 0),
-      Number(body.distanceMeters || 0), radiusStatus, attendanceStatus,
+      geo.lat, geo.lng, geo.distance, radiusStatus, attendanceStatus,
       selfieUrl, body.note || '', now.toISOString()
     ]);
     ensurePegawaiRegistered(pegawai, body, config);
@@ -345,8 +353,8 @@ function webSubmitAttendance(body) {
       record: {
         id: id, date: dateStr, nip: body.nip || '-', nama: body.nama || 'Pegawai',
         jabatan: body.jabatan || '-', divisi: body.divisi || '-', type: tipe, time: timeStr,
-        latitude: Number(body.latitude || 0), longitude: Number(body.longitude || 0),
-        distanceMeters: Number(body.distanceMeters || 0), insideRadius: insideRadius,
+        latitude: geo.lat, longitude: geo.lng,
+        distanceMeters: geo.distance, insideRadius: true,
         attendanceStatus: attendanceStatus, selfieUrl: selfieUrl, note: body.note || '',
         createdAtIso: now.toISOString()
       }
@@ -392,6 +400,23 @@ function ensurePegawaiRegistered(pegawaiSheet, body, config) {
     (config && config.workEnd) ? config.workEnd : '16:00',
     'YA'
   ]);
+}
+
+function checkGeofence_(lat, lng, cfg) {
+  const la = Number(lat), lo = Number(lng);
+  if (!isFinite(la) || !isFinite(lo) || (la === 0 && lo === 0)) {
+    return { ok: false, lat: 0, lng: 0, distance: 0, message: 'Koordinat GPS tidak valid. Aktifkan GPS lalu coba lagi.' };
+  }
+  const R = 6371000, r = Math.PI / 180;
+  const oLa = Number(cfg.latitude), oLo = Number(cfg.longitude);
+  const dL = (oLa - la) * r, dN = (oLo - lo) * r;
+  const x = Math.sin(dL / 2) * Math.sin(dL / 2) + Math.cos(la * r) * Math.cos(oLa * r) * Math.sin(dN / 2) * Math.sin(dN / 2);
+  const dist = Math.round(R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)) * 10) / 10;
+  const maxR = Math.max(10, Number(cfg.radiusMeters || 100));
+  if (dist > maxR) {
+    return { ok: false, lat: la, lng: lo, distance: dist, message: 'Presensi ditolak! Di luar lokasi dashboard (' + Math.round(dist) + 'm, maks ' + maxR + 'm).' };
+  }
+  return { ok: true, lat: la, lng: lo, distance: dist, message: '' };
 }
 
 function computeStatus(tipe, timeStr, workStart, lateToleranceMinutes) {
@@ -700,7 +725,7 @@ function buildAdminHtml_() {
   return [
     '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<title>AbsenKu • Portal Admin Satpol PP Prov. Sulteng</title>',
+    '<title>B-INTEG • Portal Admin Satpol PP Prov. Sulteng</title>',
     '<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">',
     '<style>',
     ':root{--navy:#0E3C75;--navy-dark:#072347;--gold:#F2C94C;--emerald:#10B981;--amber:#F59E0B;--red:#EF4444;--bg:#F3F6FA;--card:#FFFFFF;--text:#0F172A;--muted:#64748B;--border:#E2E8F0;}',
@@ -793,8 +818,8 @@ function buildPegawaiHtml_() {
     '<meta name="theme-color" content="#0E3C75">',
     '<meta name="apple-mobile-web-app-capable" content="yes">',
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
-    '<meta name="apple-mobile-web-app-title" content="AbsenKu">',
-    '<title>AbsenKu • Satpol PP Prov. Sulteng</title>',
+    '<meta name="apple-mobile-web-app-title" content="B-INTEG">',
+    '<title>B-INTEG • Satpol PP Prov. Sulteng</title>',
     '<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">',
     '<style>',
     ':root{--navy:#0E3C75;--navy-mid:#164F96;--navy-deep:#072347;--gold:#F2C94C;--emerald:#10B981;--amber:#F59E0B;--bg:#F3F6FA;--card:#fff;--text:#0F172A;--muted:#64748B;--border:#E2E8F0;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}',
@@ -865,16 +890,16 @@ function buildPegawaiHtml_() {
     'function localDate(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}',
     'function renderHist(){var td=localDate(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});document.getElementById("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";document.getElementById("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";aType=tIn?"PULANG":"MASUK";var btn=document.getElementById("ctaBtn");btn.textContent=tIn?(tOut?"Presensi Ulang (Selfie & GPS)":"Check-Out Pulang (Selfie & GPS)"):"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-emerald":"btn-navy");var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);document.getElementById("pct").textContent=Math.min(100,Math.round(dc*100/wd))+"%";var el=document.getElementById("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--muted)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=r.attendanceStatus==="TEPAT_WAKTU"?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--muted)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.insideRadius?"Dalam Radius":"Luar Radius")+")</div></div>";}).join("");}',
     'function hav(a,b,c,d){var R=6371000,r=Math.PI/180,dL=(c-a)*r,dN=(d-b)*r,x=Math.sin(dL/2)*Math.sin(dL/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(dN/2)*Math.sin(dN/2);return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}',
-    'function calcDist(){dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));inside=dist<=Number(cfg.radiusMeters||100);var t=Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius")+")";document.getElementById("gpsTxt").textContent=t;document.getElementById("gpsTxt").style.color=inside?"#6EE7B7":"#F2C94C";document.getElementById("tDst").textContent=Math.round(dist)+"m";document.getElementById("mGps").textContent="GPS: "+t+" • Akurasi ±"+Math.round(gps.accuracy||0)+"m";}',
-    'function scanGps(){if(!navigator.geolocation){document.getElementById("gpsTxt").textContent="GPS tidak didukung browser";return;}navigator.geolocation.getCurrentPosition(function(p){gps=p.coords;calcDist();},function(){document.getElementById("gpsTxt").textContent="Izin GPS ditolak / gagal";},{enableHighAccuracy:true,timeout:12000});}',
-    'function openModal(){photoB64="";document.getElementById("mImg").style.display="none";document.getElementById("mPh").style.display="block";document.getElementById("mSend").disabled=true;document.getElementById("mNote").value="";document.getElementById("mTitle").textContent=aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk";document.getElementById("selfieMod").classList.add("show");scanGps();}',
+    'function calcDist(){dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));inside=dist<=Number(cfg.radiusMeters||100);var t=Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius - Dikunci")+")";document.getElementById("gpsTxt").textContent=t;document.getElementById("gpsTxt").style.color=inside?"#6EE7B7":"#FCA5A5";document.getElementById("tDst").textContent=Math.round(dist)+"m";document.getElementById("mGps").textContent="GPS: "+t+" • Maks "+cfg.radiusMeters+"m • Akurasi ±"+Math.round(gps.accuracy||0)+"m";var cb=document.getElementById("ctaBtn");if(cb)cb.disabled=!inside;var ms=document.getElementById("mSend");if(ms)ms.disabled=!(inside&&photoB64);}',
+    'function scanGps(){if(!navigator.geolocation){document.getElementById("gpsTxt").textContent="GPS tidak didukung browser";return;}navigator.geolocation.getCurrentPosition(function(p){gps=p.coords;calcDist();},function(){document.getElementById("gpsTxt").textContent="Izin GPS ditolak / gagal";var cb=document.getElementById("ctaBtn");if(cb)cb.disabled=true;},{enableHighAccuracy:true,timeout:12000});}',
+    'function openModal(){if(!gps){msg("Tunggu sinyal GPS aktif dulu.");scanGps();return;}if(!inside){msg("Di luar lokasi dashboard ("+Math.round(dist)+"m, maks "+cfg.radiusMeters+"m).");return;}photoB64="";document.getElementById("mImg").style.display="none";document.getElementById("mPh").style.display="block";document.getElementById("mSend").disabled=true;document.getElementById("mNote").value="";document.getElementById("mTitle").textContent=aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk";document.getElementById("selfieMod").classList.add("show");scanGps();}',
     'function closeModal(){document.getElementById("selfieMod").classList.remove("show");}',
-    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);document.getElementById("mImg").src=photoB64;document.getElementById("mImg").style.display="block";document.getElementById("mPh").style.display="none";document.getElementById("mSend").disabled=false;};im.src=rd.result;};rd.readAsDataURL(f);}',
-    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(!gps){msg("Tunggu sinyal GPS.");return;}var b=document.getElementById("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=false;b.textContent="Kirim Presensi ke Sheets";if(res&&res.ok){closeModal();msg("Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Gagal kirim.");}}).withFailureHandler(function(err){b.disabled=false;b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside,selfieBase64:photoB64,note:document.getElementById("mNote").value.trim()});}',
+    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);document.getElementById("mImg").src=photoB64;document.getElementById("mImg").style.display="block";document.getElementById("mPh").style.display="none";document.getElementById("mSend").disabled=!inside;};im.src=rd.result;};rd.readAsDataURL(f);}',
+    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(!gps||!inside){msg("Presensi hanya bisa dilakukan di lokasi dashboard.");return;}var b=document.getElementById("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!inside;b.textContent="Kirim Presensi ke Sheets";if(res&&res.ok){closeModal();msg("Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");}}).withFailureHandler(function(err){b.disabled=!inside;b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside,selfieBase64:photoB64,note:document.getElementById("mNote").value.trim()});}',
     'function msg(t){var e=document.getElementById("toast");e.textContent=t;e.style.display="block";setTimeout(function(){e.style.display="none";},3800);}',
     'function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}',
     '</script></body></html>'
   ].join('\n');
 }
-"""
+""".trimIndent()
 }
