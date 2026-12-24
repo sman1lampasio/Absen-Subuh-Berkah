@@ -1071,8 +1071,9 @@
           </svg>
         </div>
         <div class="brand-titles">
-          <div class="brand-kicker">SATPOL PP</div>
+          <div class="brand-kicker">SATPOL PP • #BERANI</div>
           <div style="font-size:15px;font-weight:800;color:var(--navy)">B-INTEG</div>
+          <div style="font-size:9.5px;font-weight:800;color:var(--navy-mid);letter-spacing:0.6px">BERINTEGRITAS</div>
         </div>
       </div>
 
@@ -1109,8 +1110,9 @@
             </svg>
           </div>
           <div class="brand-titles">
-            <div class="brand-kicker">Satpol PP Sulteng</div>
-            <div class="brand-heading">Beranda Utama</div>
+            <div class="brand-kicker">Satpol PP Sulteng • #BERANI</div>
+            <div class="brand-heading">B-INTEG</div>
+            <div style="font-size:9.5px;font-weight:800;color:var(--navy);letter-spacing:0.6px">BERINTEGRITAS</div>
           </div>
           <button id="sheetsChip" class="status-chip warn" onclick="switchTab('pengaturan')">
             <span class="chip-dot"></span>
@@ -1141,7 +1143,7 @@
               <div class="hero-shift-row">
                 <div>
                   <div id="shiftHoursText" class="shift-title num">08:00 – 16:00</div>
-                  <div id="shiftSubText" class="shift-sub">Senin - Jumat • Toleransi 15 mnt</div>
+                  <div style="font-size:10.5px;font-weight:800;color:var(--gold);letter-spacing:0.75px;margin-top:2px">#BERANI • BERINTEGRITAS</div>
                 </div>
                 <div id="heroDatePill" class="hero-date-pill">-- --- ----</div>
               </div>
@@ -1359,21 +1361,13 @@
               <div class="field"><label for="pJabatan">Jabatan</label><input type="text" id="pJabatan"></div>
               <div class="field"><label for="pDivisi">Bidang / Unit</label><input type="text" id="pDivisi"></div>
             </div>
-            <div class="grid-2">
-              <div class="field"><label for="pStart">Jam Masuk</label><input type="time" id="pStart"></div>
-              <div class="field"><label for="pEnd">Jam Pulang</label><input type="time" id="pEnd"></div>
-            </div>
-            <div class="grid-2">
-              <div class="field"><label for="pTol">Toleransi (mnt)</label><input type="number" id="pTol" min="0" max="120"></div>
-              <div class="field"><label for="pDays">Hari Kerja</label><input type="text" id="pDays"></div>
-            </div>
-            <button class="btn btn-primary" onclick="saveProfileForm()">Simpan Profil &amp; Jadwal</button>
+            <button class="btn btn-primary" onclick="saveProfileForm()">Simpan Profil Pegawai</button>
           </div>
 
           <div class="card">
             <div class="form-title">Lokasi Presensi (Dari Dashboard)</div>
             <p style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:10px">
-              Presensi hanya dapat dilakukan di dalam radius lokasi berikut. Titik lokasi dan radius hanya dapat diubah melalui Dashboard Admin Apps Script.
+              Lokasi dan jam absensi diatur melalui Dashboard Admin Apps Script. Presensi hanya dapat dilakukan di dalam radius lokasi berikut.
             </p>
             <div class="field"><label for="gName">Nama Lokasi Kantor</label><input type="text" id="gName" readonly style="background:#F1F5F9;color:#334155"></div>
             <div class="grid-2">
@@ -1856,8 +1850,6 @@
         String(state.profile.jabatan || '').toUpperCase() + ' • ' + state.profile.divisi;
 
       document.getElementById('shiftHoursText').textContent = state.profile.shiftStart + ' – ' + state.profile.shiftEnd;
-      document.getElementById('shiftSubText').textContent =
-        state.profile.workDays + ' • Toleransi ' + state.profile.lateToleranceMinutes + ' mnt';
       document.getElementById('officeNameHero').textContent = String(state.geofence.officeName || '').toUpperCase();
       document.getElementById('officeRadiusHero').textContent =
         'Titik geofence presensi (Radius ' + state.geofence.radiusMeters + 'm)';
@@ -2356,10 +2348,6 @@
       document.getElementById('pNama').value = state.profile.nama || '';
       document.getElementById('pJabatan').value = state.profile.jabatan || '';
       document.getElementById('pDivisi').value = state.profile.divisi || '';
-      document.getElementById('pStart').value = state.profile.shiftStart || '08:00';
-      document.getElementById('pEnd').value = state.profile.shiftEnd || '16:00';
-      document.getElementById('pTol').value = state.profile.lateToleranceMinutes != null ? state.profile.lateToleranceMinutes : 15;
-      document.getElementById('pDays').value = state.profile.workDays || 'Senin - Jumat';
       document.getElementById('gName').value = state.geofence.officeName || '';
       document.getElementById('gLat').value = Number(state.geofence.latitude || -0.897553).toFixed(6);
       document.getElementById('gLng').value = Number(state.geofence.longitude || 119.878073).toFixed(6);
@@ -2437,19 +2425,15 @@
     }
 
     function saveProfileForm() {
-      state.profile = {
+      state.profile = Object.assign({}, state.profile, {
         nip: document.getElementById('pNip').value.trim() || '198501012010011001',
         nama: document.getElementById('pNama').value.trim() || 'Pegawai Satpol PP',
         jabatan: document.getElementById('pJabatan').value.trim() || 'Polisi Pamong Praja',
-        divisi: document.getElementById('pDivisi').value.trim() || 'Satpol PP Prov. Sulteng',
-        shiftStart: document.getElementById('pStart').value || '08:00',
-        shiftEnd: document.getElementById('pEnd').value || '16:00',
-        lateToleranceMinutes: Number(document.getElementById('pTol').value || 15),
-        workDays: document.getElementById('pDays').value.trim() || 'Senin - Jumat'
-      };
+        divisi: document.getElementById('pDivisi').value.trim() || 'Satpol PP Prov. Sulteng'
+      });
       saveState();
       renderAll();
-      showToast('Profil & jadwal pegawai tersimpan.');
+      showToast('Profil pegawai tersimpan.');
     }
 
     function fillCurrentGpsToForm() {

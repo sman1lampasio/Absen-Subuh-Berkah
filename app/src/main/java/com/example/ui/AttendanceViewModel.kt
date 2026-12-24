@@ -241,7 +241,7 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
     fun saveEmployeeProfile(profile: EmployeeProfile) {
         viewModelScope.launch {
             repository.saveEmployeeProfile(profile)
-            _feedbackMessage.value = "Profil & jadwal kerja tersimpan."
+            _feedbackMessage.value = "Profil pegawai tersimpan."
         }
     }
 

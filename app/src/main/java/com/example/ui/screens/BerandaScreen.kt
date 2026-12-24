@@ -224,9 +224,16 @@ fun BerandaScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Beranda Utama",
+                            text = "B-INTEG",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "#BERANI • BERINTEGRITAS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NavyPrimary,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp
                         )
                     }
                     Surface(
@@ -721,7 +728,7 @@ private fun HeroAttendanceCard(
                 )
             }
 
-            // Shift info
+            // Shift info (read-only from Dashboard Admin)
             Column {
                 Text(
                     text = "${profile.shiftStart} – ${profile.shiftEnd}",
@@ -730,9 +737,11 @@ private fun HeroAttendanceCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${profile.workDays} • Toleransi ${profile.lateToleranceMinutes} mnt",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f)
+                    text = "#BERANI • BERINTEGRITAS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GoldAccent,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
                 )
             }
 

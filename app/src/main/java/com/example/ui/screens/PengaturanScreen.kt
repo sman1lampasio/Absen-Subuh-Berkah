@@ -102,15 +102,6 @@ fun PengaturanScreen(
     var nama by remember(profile.nama) { mutableStateOf(profile.nama) }
     var jabatan by remember(profile.jabatan) { mutableStateOf(profile.jabatan) }
     var divisi by remember(profile.divisi) { mutableStateOf(profile.divisi) }
-    var shiftStart by remember(profile.shiftStart) { mutableStateOf(profile.shiftStart) }
-    var shiftEnd by remember(profile.shiftEnd) { mutableStateOf(profile.shiftEnd) }
-    var toleranceStr by remember(profile.lateToleranceMinutes) { mutableStateOf(profile.lateToleranceMinutes.toString()) }
-    var workDays by remember(profile.workDays) { mutableStateOf(profile.workDays) }
-
-    var officeName by remember(geofence.officeName) { mutableStateOf(geofence.officeName) }
-    var officeLat by remember(geofence.latitude) { mutableStateOf(String.format(Locale.US, "%.6f", geofence.latitude)) }
-    var officeLng by remember(geofence.longitude) { mutableStateOf(String.format(Locale.US, "%.6f", geofence.longitude)) }
-    var radiusStr by remember(geofence.radiusMeters) { mutableStateOf(geofence.radiusMeters.toString()) }
 
     var showAppsScriptDialog by remember { mutableStateOf(false) }
     var copiedBanner by remember { mutableStateOf(false) }
@@ -349,55 +340,14 @@ fun PengaturanScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = shiftStart,
-                                onValueChange = { shiftStart = it },
-                                label = { Text("Jam Masuk (HH:mm)") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = shiftEnd,
-                                onValueChange = { shiftEnd = it },
-                                label = { Text("Jam Pulang (HH:mm)") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = toleranceStr,
-                                onValueChange = { toleranceStr = it.filter { ch -> ch.isDigit() } },
-                                label = { Text("Toleransi (mnt)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = workDays,
-                                onValueChange = { workDays = it },
-                                label = { Text("Hari Kerja") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1.4f)
-                            )
-                        }
                         Button(
                             onClick = {
                                 onSaveProfile(
-                                    EmployeeProfile(
+                                    profile.copy(
                                         nip = nip.ifBlank { "198501012010011001" },
                                         nama = nama.ifBlank { "Pegawai Satpol PP" },
                                         jabatan = jabatan.ifBlank { "Polisi Pamong Praja" },
-                                        divisi = divisi.ifBlank { "Satpol PP Prov. Sulteng" },
-                                        shiftStart = shiftStart.ifBlank { "08:00" },
-                                        shiftEnd = shiftEnd.ifBlank { "16:00" },
-                                        lateToleranceMinutes = toleranceStr.toIntOrNull() ?: 15,
-                                        workDays = workDays.ifBlank { "Senin - Jumat" }
+                                        divisi = divisi.ifBlank { "Satpol PP Prov. Sulteng" }
                                     )
                                 )
                             },
@@ -409,7 +359,7 @@ fun PengaturanScreen(
                         ) {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Simpan Profil & Jadwal", fontWeight = FontWeight.Bold)
+                            Text("Simpan Profil Pegawai", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -438,7 +388,7 @@ fun PengaturanScreen(
                         }
 
                         Text(
-                            text = "Presensi hanya dapat dilakukan di dalam radius lokasi berikut. Titik lokasi dan radius hanya dapat diubah melalui Dashboard Admin Apps Script.",
+                            text = "Lokasi dan jam absensi diatur melalui Dashboard Admin Apps Script. Presensi hanya dapat dilakukan di dalam radius lokasi berikut.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
