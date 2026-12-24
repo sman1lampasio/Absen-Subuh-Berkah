@@ -72,7 +72,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -93,17 +92,23 @@ import com.example.data.model.OfficeGeofence
 import com.example.ui.HomeGpsState
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.CrimsonContainer
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldVerified
 import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldContainer
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.NavyContainer
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.NavyMedium
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.OnAmberContainer
+import com.example.ui.theme.OnCrimsonContainer
 import com.example.ui.theme.OnEmeraldContainer
+import com.example.ui.theme.OnGoldContainer
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
@@ -174,11 +179,9 @@ fun BerandaScreen(
             .distinct()
             .size
     }
-    val elapsedWorkDays = remember(todayIsoDate) {
-        countElapsedWorkDaysInMonth()
-    }
-    val disciplinePercent = remember(monthPresentDays, elapsedWorkDays) {
-        if (elapsedWorkDays <= 0) 100 else ((monthPresentDays * 100f) / elapsedWorkDays).toInt().coerceIn(0, 100)
+    val elapsedDays = remember(todayIsoDate) { countElapsedWeekdaysInMonth() }
+    val presencePercent = remember(monthPresentDays, elapsedDays) {
+        if (elapsedDays <= 0) 100 else ((monthPresentDays * 100f) / elapsedDays).toInt().coerceIn(0, 100)
     }
 
     Box(
@@ -193,182 +196,37 @@ fun BerandaScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top Brand Bar
+            // 1. Top Brand Bar
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        color = NavyPrimary,
-                        shape = RoundedCornerShape(13.dp),
-                        border = BorderStroke(1.5.dp, GoldAccent.copy(alpha = 0.85f)),
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = GoldAccent,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "SATPOL PP SULTENG",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            letterSpacing = 0.8.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "B-INTEG",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "#BERANI • BERINTEGRITAS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NavyPrimary,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp
-                        )
-                    }
-                    Surface(
-                        color = if (backendConfig.isConfigured) EmeraldContainer else AmberContainer,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(
-                            1.dp,
-                            if (backendConfig.isConfigured) EmeraldVerified.copy(alpha = 0.35f)
-                            else AmberWarning.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onOpenSettings)
-                            .testTag("sheets_status_chip")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (backendConfig.isConfigured) Icons.Default.CloudDone else Icons.Default.CloudOff,
-                                contentDescription = "Status Google Sheets",
-                                tint = if (backendConfig.isConfigured) OnEmeraldContainer else OnAmberContainer,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (backendConfig.isConfigured) "Sheets Aktif" else "Setup Sheets",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (backendConfig.isConfigured) OnEmeraldContainer else OnAmberContainer,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
+                BrandTopBar(
+                    isSheetsConfigured = backendConfig.isConfigured,
+                    onOpenSettings = onOpenSettings
+                )
             }
 
-            // Employee Profile Card
+            // 2. Employee Profile Card (clean, familiar position at top)
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val latestSelfie = todayCheckIn?.localSelfiePath?.takeIf { File(it).exists() }
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(NavyPrimary.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (latestSelfie != null) {
-                                AsyncImage(
-                                    model = Uri.fromFile(File(latestSelfie)),
-                                    contentDescription = "Foto profil pegawai",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Text(
-                                    text = profile.nama.take(2).uppercase(Locale.getDefault()),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = NavyPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = profile.nama,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.Default.Verified,
-                                    contentDescription = "Terverifikasi",
-                                    tint = EmeraldVerified,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Text(
-                                text = "NIP. ${profile.nip}",
-                                fontFamily = JetBrainsMonoFamily,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${profile.jabatan.uppercase(Locale.getDefault())} • ${profile.divisi}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier.testTag("edit_profile_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Ubah profil",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+                EmployeeProfileCard(
+                    profile = profile,
+                    selfiePath = todayCheckIn?.localSelfiePath,
+                    onOpenSettings = onOpenSettings
+                )
             }
 
-            // Hero Navy Attendance Card (Inspired by Reference Screenshot)
+            // 3. Refined Deep Royal Navy Hero Attendance Card (familiar balance + distinct arc gauge)
             item {
-                HeroAttendanceCard(
+                RefinedHeroAttendanceCard(
                     profile = profile,
                     geofence = geofence,
                     gpsState = gpsState,
                     hasLocationPermission = hasLocationPermission,
                     liveClockText = liveClockText,
+                    todayIsoDate = todayIsoDate,
                     todayCheckIn = todayCheckIn,
                     todayCheckOut = todayCheckOut,
-                    disciplinePercent = disciplinePercent,
+                    presencePercent = presencePercent,
                     monthPresentDays = monthPresentDays,
-                    elapsedWorkDays = elapsedWorkDays,
+                    elapsedDays = elapsedDays,
                     onRequestPermissionOrRefreshGps = {
                         if (hasLocationPermission) {
                             onRefreshGps()
@@ -384,251 +242,48 @@ fun BerandaScreen(
                 )
             }
 
-            // Primary Selfie & GPS Check-In / Check-Out CTA
+            // 4. Primary Selfie & GPS Attendance Button
             item {
-                val primaryType = if (todayCheckIn == null) AttendanceType.MASUK else AttendanceType.PULANG
-                val hasValidGps = gpsState.reading != null && !gpsState.reading.isMocked
-                val canAttendNow = hasLocationPermission && hasValidGps && gpsState.insideRadius
-                val primaryLabel = when {
-                    !hasLocationPermission -> "Aktifkan Izin Lokasi untuk Presensi"
-                    gpsState.reading == null -> "Menunggu Sinyal GPS..."
-                    gpsState.reading.isMocked -> "Fake GPS Terdeteksi (Dikunci)"
-                    !gpsState.insideRadius -> "Di Luar Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m / maks ${geofence.radiusMeters}m)"
-                    todayCheckIn == null -> "Check-In Masuk (Selfie & GPS)"
-                    todayCheckOut == null -> "Check-Out Pulang (Selfie & GPS)"
-                    else -> "Presensi Ulang (Selfie & GPS)"
-                }
-                val primaryColor = when {
-                    !hasLocationPermission -> NavyPrimary
-                    !canAttendNow -> CrimsonError
-                    todayCheckIn == null -> NavyPrimary
-                    else -> EmeraldVerified
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            if (!hasLocationPermission) {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            } else if (gpsState.reading == null) {
-                                onRefreshGps()
-                            } else {
-                                onStartSelfieAttendance(primaryType)
-                            }
-                        },
-                        enabled = !hasLocationPermission || gpsState.reading == null || canAttendNow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .testTag("primary_attendance_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = primaryColor,
-                            contentColor = Color.White,
-                            disabledContainerColor = CrimsonError.copy(alpha = 0.14f),
-                            disabledContentColor = CrimsonError
+                PrimaryAttendanceControls(
+                    geofence = geofence,
+                    gpsState = gpsState,
+                    hasLocationPermission = hasLocationPermission,
+                    hasCheckIn = todayCheckIn != null,
+                    hasCheckOut = todayCheckOut != null,
+                    onRequestPermission = {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
                         )
-                    ) {
-                        Icon(
-                            imageVector = when {
-                                !hasLocationPermission -> Icons.Default.MyLocation
-                                !canAttendNow -> Icons.Default.Lock
-                                primaryType == AttendanceType.MASUK -> Icons.Default.CameraAlt
-                                else -> Icons.Default.Logout
-                            },
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = primaryLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (hasLocationPermission && !canAttendNow && gpsState.reading != null) {
-                        Text(
-                            text = "Presensi hanya dapat dilakukan di dalam radius ${geofence.radiusMeters}m dari lokasi yang ditentukan di Dashboard Admin.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CrimsonError,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
-
-                    if (todayCheckIn != null && todayCheckOut == null) {
-                        OutlinedButton(
-                            onClick = { onStartSelfieAttendance(AttendanceType.MASUK) },
-                            enabled = canAttendNow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("secondary_checkin_button"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Check-In Tambahan / Dinas", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+                    },
+                    onRefreshGps = onRefreshGps,
+                    onStartSelfieAttendance = onStartSelfieAttendance
+                )
             }
 
-            // Pending Sync Banner (if any offline records)
+            // 5. Pending Sync Banner (conditional)
             if (pendingSyncCount > 0) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = GoldAccent.copy(alpha = 0.16f)
-                        ),
-                        border = BorderStroke(1.dp, GoldAccent)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Sync,
-                                contentDescription = null,
-                                tint = NavyPrimary
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "$pendingSyncCount presensi belum terkirim ke Sheets",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (backendConfig.isConfigured) {
-                                        "Ketuk Sinkronkan untuk mengunggah ke Google Sheets."
-                                    } else {
-                                        "Atur URL Apps Script di Pengaturan agar tersinkron."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    if (backendConfig.isConfigured) onSyncPending() else onOpenSettings()
-                                },
-                                enabled = !isSyncing,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
-                                modifier = Modifier.testTag("sync_pending_button")
-                            ) {
-                                if (isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = Color.White
-                                    )
-                                } else {
-                                    Text(
-                                        text = if (backendConfig.isConfigured) "Sinkron" else "Setup",
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                    PendingSyncBanner(
+                        pendingCount = pendingSyncCount,
+                        isConfigured = backendConfig.isConfigured,
+                        isSyncing = isSyncing,
+                        onSyncOrSetup = {
+                            if (backendConfig.isConfigured) onSyncPending() else onOpenSettings()
                         }
-                    }
+                    )
                 }
             }
 
-            // Bottom Activity / Device Readiness Card
+            // 6. Bottom Activity Card
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable(
-                            onClick = if (latestRecord != null) onOpenHistory else onOpenSettings
-                        )
-                        .testTag("bottom_activity_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = NavyPrimary.copy(alpha = 0.10f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (latestRecord != null) Icons.Default.History else Icons.Default.Verified,
-                                    contentDescription = null,
-                                    tint = NavyPrimary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            if (latestRecord != null) {
-                                Text(
-                                    text = "Aktivitas Terakhir • ${latestRecord.type}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                val statusText = when (latestRecord.attendanceStatus) {
-                                    AttendanceStatus.TEPAT_WAKTU -> "Tepat Waktu"
-                                    AttendanceStatus.TERLAMBAT -> "Terlambat"
-                                    else -> latestRecord.attendanceStatus
-                                }
-                                Text(
-                                    text = "${latestRecord.date} ${latestRecord.time.take(5)} • $statusText",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            } else {
-                                Text(
-                                    text = "Presensi Pegawai Satpol PP",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (backendConfig.isConfigured) {
-                                        "Terhubung ke Google Sheets • Ketuk untuk lihat riwayat"
-                                    } else {
-                                        "Ketuk untuk atur URL Apps Script & profil pegawai"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                BottomActivityCard(
+                    latestRecord = latestRecord,
+                    isSheetsConfigured = backendConfig.isConfigured,
+                    onClick = if (latestRecord != null) onOpenHistory else onOpenSettings
+                )
             }
 
             item { Spacer(modifier = Modifier.height(6.dp)) }
@@ -637,20 +292,199 @@ fun BerandaScreen(
 }
 
 @Composable
-private fun HeroAttendanceCard(
+private fun BrandTopBar(
+    isSheetsConfigured: Boolean,
+    onOpenSettings: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            color = NavyPrimary,
+            shape = RoundedCornerShape(13.dp),
+            border = BorderStroke(1.5.dp, GoldAccent.copy(alpha = 0.9f)),
+            modifier = Modifier.size(44.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = "Lambang Satpol PP",
+                    tint = GoldAccent,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "SATPOL PP SULTENG",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 0.8.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "B-INTEG",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = "#BERANI • BERINTEGRITAS",
+                style = MaterialTheme.typography.labelSmall,
+                color = NavyPrimary,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp
+            )
+        }
+        Surface(
+            color = if (isSheetsConfigured) EmeraldContainer else AmberContainer,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(
+                1.dp,
+                if (isSheetsConfigured) EmeraldVerified.copy(alpha = 0.35f)
+                else AmberWarning.copy(alpha = 0.45f)
+            ),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onOpenSettings)
+                .testTag("sheets_status_chip")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (isSheetsConfigured) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                    contentDescription = "Status Google Sheets",
+                    tint = if (isSheetsConfigured) OnEmeraldContainer else OnAmberContainer,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isSheetsConfigured) "Sheets Aktif" else "Setup Sheets",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSheetsConfigured) OnEmeraldContainer else OnAmberContainer,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmployeeProfileCard(
+    profile: EmployeeProfile,
+    selfiePath: String?,
+    onOpenSettings: () -> Unit
+) {
+    val validSelfie = selfiePath?.takeIf { File(it).exists() }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(NavyContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                if (validSelfie != null) {
+                    AsyncImage(
+                        model = Uri.fromFile(File(validSelfie)),
+                        contentDescription = "Foto profil pegawai",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Text(
+                        text = profile.nama.take(2).uppercase(Locale.getDefault()),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = NavyPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = profile.nama,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Default.Verified,
+                        contentDescription = "Terverifikasi",
+                        tint = EmeraldVerified,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Text(
+                    text = "NIP. ${profile.nip}",
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${profile.jabatan.uppercase(Locale.getDefault())} • ${profile.divisi}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.testTag("edit_profile_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Ubah profil",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RefinedHeroAttendanceCard(
     profile: EmployeeProfile,
     geofence: OfficeGeofence,
     gpsState: HomeGpsState,
     hasLocationPermission: Boolean,
     liveClockText: String,
+    todayIsoDate: String,
     todayCheckIn: AttendanceRecord?,
     todayCheckOut: AttendanceRecord?,
-    disciplinePercent: Int,
+    presencePercent: Int,
     monthPresentDays: Int,
-    elapsedWorkDays: Int,
+    elapsedDays: Int,
     onRequestPermissionOrRefreshGps: () -> Unit
 ) {
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(22.dp)
+    val dateLabel = remember(todayIsoDate) { formatShortDateId(todayIsoDate) }
+    val (statusDot, statusText) = when {
+        todayCheckIn != null && todayCheckOut != null -> EmeraldVerified to "SELESAI"
+        todayCheckIn != null -> GoldAccent to "BERTUGAS"
+        else -> Color(0xFF34D399) to "SIAP DINAS"
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -661,33 +495,33 @@ private fun HeroAttendanceCard(
                 )
             )
     ) {
-        // Subtle geometric diamond lattice background matching reference screenshot
+        // Subtle clean ambient glow accent (refined, no busy diamond grid)
         Canvas(modifier = Modifier.matchParentSize()) {
-            val step = 76.dp.toPx()
-            val strokeColor = Color.White.copy(alpha = 0.045f)
-            var y = -step
-            while (y < size.height + step) {
-                var x = -step
-                while (x < size.width + step) {
-                    val path = Path().apply {
-                        moveTo(x + step / 2f, y)
-                        lineTo(x + step, y + step / 2f)
-                        lineTo(x + step / 2f, y + step)
-                        lineTo(x, y + step / 2f)
-                        close()
-                    }
-                    drawPath(path = path, color = strokeColor, style = Stroke(width = 1.5f))
-                    x += step
-                }
-                y += step
-            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(GoldAccent.copy(alpha = 0.14f), Color.Transparent),
+                    center = Offset(size.width * 0.88f, size.height * 0.10f),
+                    radius = size.width * 0.55f
+                ),
+                center = Offset(size.width * 0.88f, size.height * 0.10f),
+                radius = size.width * 0.55f
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF3B82F6).copy(alpha = 0.16f), Color.Transparent),
+                    center = Offset(size.width * 0.12f, size.height * 0.82f),
+                    radius = size.width * 0.6f
+                ),
+                center = Offset(size.width * 0.12f, size.height * 0.82f),
+                radius = size.width * 0.6f
+            )
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Top Status Pill & Live Clock
             Row(
@@ -697,24 +531,26 @@ private fun HeroAttendanceCard(
             ) {
                 Surface(
                     color = Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(50)
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
-                                .background(EmeraldVerified)
+                                .background(statusDot)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "NORMAL",
+                            text = statusText,
                             color = Color.White,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp
                         )
                     }
                 }
@@ -724,31 +560,49 @@ private fun HeroAttendanceCard(
                     fontFamily = JetBrainsMonoFamily,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = 14.5.sp
                 )
             }
 
-            // Shift info (read-only from Dashboard Admin)
-            Column {
-                Text(
-                    text = "${profile.shiftStart} – ${profile.shiftEnd}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "#BERANI • BERINTEGRITAS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = GoldAccent,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                )
+            // Shift Hours + Motto + Date Pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column {
+                    Text(
+                        text = "${profile.shiftStart} – ${profile.shiftEnd}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "#BERANI • BERINTEGRITAS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldAccent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.75.sp
+                    )
+                }
+                Surface(
+                    color = Color.White.copy(alpha = 0.11f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = dateLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             // Geofence Status Inner Box
             Surface(
-                color = Color.White.copy(alpha = 0.11f),
-                shape = RoundedCornerShape(16.dp),
+                color = Color.White.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -756,39 +610,40 @@ private fun HeroAttendanceCard(
                     .testTag("geofence_status_card")
             ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
                         color = Color.White,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(42.dp)
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.MyLocation,
                                 contentDescription = null,
                                 tint = NavyPrimary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = geofence.officeName.uppercase(Locale.getDefault()),
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Titik geofence presensi (Radius ${geofence.radiusMeters}m)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f)
+                            text = "Radius presensi ${geofence.radiusMeters}m dari lokasi kantor",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontWeight = FontWeight.Normal
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         GpsStatusInlineText(
                             gpsState = gpsState,
                             hasLocationPermission = hasLocationPermission
@@ -815,71 +670,92 @@ private fun HeroAttendanceCard(
                 }
             }
 
-            // Center Circular Attendance Ring (Gold Accent)
+            // Center Open Arc Gauge (240° dial — refined & balanced, subtly distinct from closed ring)
             val animatedSweep by animateFloatAsState(
-                targetValue = (disciplinePercent.coerceIn(0, 100) / 100f) * 360f,
+                targetValue = (presencePercent.coerceIn(0, 100) / 100f) * 240f,
                 animationSpec = tween(durationMillis = 600),
-                label = "attendanceRingSweep"
+                label = "attendanceArcSweep"
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 2.dp),
+                    .padding(top = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    modifier = Modifier.size(144.dp),
+                    modifier = Modifier
+                        .size(width = 152.dp, height = 122.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokeWidth = 8.dp.toPx()
-                        val diameter = size.minDimension - strokeWidth
-                        val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+                        val strokeWidth = 9.dp.toPx()
+                        val diameter = size.minDimension - strokeWidth + 14.dp.toPx()
+                        val clampedDiameter = diameter.coerceAtMost(size.width - strokeWidth)
+                        val left = (size.width - clampedDiameter) / 2f
+                        val top = (size.height - clampedDiameter) / 2f + 8.dp.toPx()
+                        // Base 240° track
                         drawArc(
                             color = Color.White.copy(alpha = 0.16f),
-                            startAngle = -90f,
-                            sweepAngle = 360f,
+                            startAngle = 150f,
+                            sweepAngle = 240f,
                             useCenter = false,
-                            topLeft = topLeft,
-                            size = Size(diameter, diameter),
+                            topLeft = Offset(left, top),
+                            size = Size(clampedDiameter, clampedDiameter),
                             style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                         )
+                        // Active progress arc
                         if (animatedSweep > 0f) {
                             drawArc(
-                                color = GoldAccent,
-                                startAngle = -90f,
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color(0xFF34D399), GoldAccent)
+                                ),
+                                startAngle = 150f,
                                 sweepAngle = animatedSweep,
                                 useCenter = false,
-                                topLeft = topLeft,
-                                size = Size(diameter, diameter),
+                                topLeft = Offset(left, top),
+                                size = Size(clampedDiameter, clampedDiameter),
                                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                             )
                         } else {
+                            // Subtle start marker dot
+                            val startAngleRad = Math.toRadians(150.0)
+                            val radius = clampedDiameter / 2f
+                            val cx = left + radius
+                            val cy = top + radius
                             drawCircle(
-                                color = GoldAccent.copy(alpha = 0.9f),
+                                color = GoldAccent,
                                 radius = strokeWidth / 2f,
-                                center = Offset(size.width / 2f, strokeWidth / 2f)
+                                center = Offset(
+                                    cx + (radius * kotlin.math.cos(startAngleRad)).toFloat(),
+                                    cy + (radius * kotlin.math.sin(startAngleRad)).toFloat()
+                                )
                             )
                         }
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(top = 12.dp)
+                    ) {
                         Text(
                             text = "KEHADIRAN",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldAccent,
+                            fontSize = 10.sp,
                             letterSpacing = 1.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "$disciplinePercent%",
-                            style = MaterialTheme.typography.displaySmall,
+                            text = "$presencePercent%",
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 32.sp,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "HARI KERJA",
+                            text = "BULAN INI",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = 0.80f),
+                            fontSize = 10.sp,
                             letterSpacing = 0.8.sp
                         )
                     }
@@ -894,7 +770,7 @@ private fun HeroAttendanceCard(
             ) {
                 Icon(
                     imageVector = if (todayCheckIn != null && todayCheckOut != null) {
-                        Icons.Default.Lock
+                        Icons.Default.CheckCircle
                     } else {
                         Icons.Default.AccessTime
                     },
@@ -917,14 +793,15 @@ private fun HeroAttendanceCard(
 
             // 3-Column Check-In / Check-Out / GPS Strip
             Surface(
-                color = Color.White.copy(alpha = 0.10f),
-                shape = RoundedCornerShape(16.dp),
+                color = Color.White.copy(alpha = 0.09f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                        .padding(vertical = 10.dp, horizontal = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     HeroTimeSlot(
@@ -932,11 +809,11 @@ private fun HeroAttendanceCard(
                         time = todayCheckIn?.time?.take(5) ?: "--:--",
                         badgeText = when {
                             todayCheckIn == null -> "Buka ${profile.shiftStart}"
-                            todayCheckIn.attendanceStatus == "TERLAMBAT" -> "Terlambat"
+                            todayCheckIn.attendanceStatus == AttendanceStatus.TERLAMBAT -> "Terlambat"
                             else -> "Terverifikasi"
                         },
                         verified = todayCheckIn != null,
-                        warning = todayCheckIn?.attendanceStatus == "TERLAMBAT",
+                        warning = todayCheckIn?.attendanceStatus == AttendanceStatus.TERLAMBAT,
                         modifier = Modifier.weight(1f)
                     )
                     HeroTimeSlot(
@@ -948,13 +825,13 @@ private fun HeroAttendanceCard(
                         modifier = Modifier.weight(1f)
                     )
                     HeroTimeSlot(
-                        title = "Verifikasi GPS",
+                        title = "Jarak GPS",
                         time = gpsState.distanceMeters?.let { "${it.toInt()}m" } ?: "--",
                         badgeText = when {
                             gpsState.reading == null -> "Menunggu"
                             gpsState.reading.isMocked -> "Fake GPS"
-                            gpsState.insideRadius -> "Dalam Radius"
-                            else -> "Luar Radius"
+                            gpsState.insideRadius -> "Dalam Area"
+                            else -> "Luar Area"
                         },
                         verified = gpsState.reading != null && gpsState.insideRadius && !gpsState.reading.isMocked,
                         warning = gpsState.reading != null && (!gpsState.insideRadius || gpsState.reading.isMocked),
@@ -965,19 +842,18 @@ private fun HeroAttendanceCard(
 
             HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
 
-            // Footer discipline line
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Tingkat Disiplin Bulan Ini",
+                    text = "Rekap Kehadiran Bulan Ini",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.8f)
                 )
                 Text(
-                    text = "$disciplinePercent% ($monthPresentDays/$elapsedWorkDays Hari Kerja)",
+                    text = "$presencePercent% ($monthPresentDays/$elapsedDays hari)",
                     style = MaterialTheme.typography.labelMedium,
                     color = GoldAccent,
                     fontWeight = FontWeight.Bold
@@ -997,17 +873,17 @@ private fun GpsStatusInlineText(
         gpsState.isLoading -> GoldAccent to "Memindai satelit GPS..."
         gpsState.errorMessage != null -> AmberWarning to gpsState.errorMessage
         gpsState.reading == null -> GoldAccent to "Ketuk untuk perbarui koordinat GPS"
-        gpsState.reading.isMocked -> CrimsonError to "Lokasi Palsu (Fake GPS) terdeteksi"
+        gpsState.reading.isMocked -> CrimsonError to "Fake GPS terdeteksi • Presensi dikunci"
         gpsState.insideRadius ->
-            EmeraldVerified to "Dalam Radius (${gpsState.distanceMeters?.toInt() ?: 0}m) • GPS Terverifikasi"
+            EmeraldVerified to "Dalam Radius (${gpsState.distanceMeters?.toInt() ?: 0}m) • Terverifikasi"
         else ->
-            CrimsonError to "Luar Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m) • Presensi Dikunci"
+            CrimsonError to "Luar Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m) • Dikunci"
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(6.dp)
                 .clip(CircleShape)
                 .background(dotColor)
         )
@@ -1015,7 +891,11 @@ private fun GpsStatusInlineText(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (dotColor == EmeraldVerified) Color(0xFF6EE7B7) else GoldAccent,
+            color = when (dotColor) {
+                EmeraldVerified -> Color(0xFF6EE7B7)
+                CrimsonError -> Color(0xFFFCA5A5)
+                else -> GoldAccent
+            },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -1032,13 +912,13 @@ private fun HeroTimeSlot(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.padding(horizontal = 4.dp),
+        modifier = modifier.padding(horizontal = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(26.dp)
                 .clip(CircleShape)
                 .background(
                     when {
@@ -1057,7 +937,7 @@ private fun HeroTimeSlot(
                 },
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
         }
         Text(
@@ -1070,13 +950,13 @@ private fun HeroTimeSlot(
             text = time,
             fontFamily = JetBrainsMonoFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             color = Color.White
         )
         Surface(
             color = when {
-                warning -> AmberWarning.copy(alpha = 0.28f)
-                verified -> EmeraldVerified.copy(alpha = 0.28f)
+                warning -> AmberWarning.copy(alpha = 0.30f)
+                verified -> EmeraldVerified.copy(alpha = 0.30f)
                 else -> Color.White.copy(alpha = 0.14f)
             },
             shape = RoundedCornerShape(6.dp)
@@ -1086,7 +966,7 @@ private fun HeroTimeSlot(
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White,
                 fontSize = 10.sp,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1094,16 +974,294 @@ private fun HeroTimeSlot(
     }
 }
 
-private fun countElapsedWorkDaysInMonth(): Int {
+@Composable
+private fun PrimaryAttendanceControls(
+    geofence: OfficeGeofence,
+    gpsState: HomeGpsState,
+    hasLocationPermission: Boolean,
+    hasCheckIn: Boolean,
+    hasCheckOut: Boolean,
+    onRequestPermission: () -> Unit,
+    onRefreshGps: () -> Unit,
+    onStartSelfieAttendance: (type: String) -> Unit
+) {
+    val primaryType = if (!hasCheckIn) AttendanceType.MASUK else AttendanceType.PULANG
+    val hasValidGps = gpsState.reading != null && !gpsState.reading.isMocked
+    val canAttendNow = hasLocationPermission && hasValidGps && gpsState.insideRadius
+
+    val primaryLabel = when {
+        !hasLocationPermission -> "Aktifkan Izin Lokasi untuk Presensi"
+        gpsState.reading == null -> "Menunggu Sinyal GPS..."
+        gpsState.reading.isMocked -> "Fake GPS Terdeteksi (Dikunci)"
+        !gpsState.insideRadius -> "Di Luar Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m / maks ${geofence.radiusMeters}m)"
+        !hasCheckIn -> "Check-In Masuk (Selfie & GPS)"
+        !hasCheckOut -> "Check-Out Pulang (Selfie & GPS)"
+        else -> "Presensi Ulang (Selfie & GPS)"
+    }
+    val primaryColor = when {
+        !hasLocationPermission -> NavyPrimary
+        !canAttendNow -> CrimsonError
+        !hasCheckIn -> NavyPrimary
+        else -> EmeraldVerified
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = {
+                when {
+                    !hasLocationPermission -> onRequestPermission()
+                    gpsState.reading == null -> onRefreshGps()
+                    else -> onStartSelfieAttendance(primaryType)
+                }
+            },
+            enabled = !hasLocationPermission || gpsState.reading == null || canAttendNow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .testTag("primary_attendance_button"),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = primaryColor,
+                contentColor = Color.White,
+                disabledContainerColor = CrimsonContainer,
+                disabledContentColor = OnCrimsonContainer
+            )
+        ) {
+            Icon(
+                imageVector = when {
+                    !hasLocationPermission -> Icons.Default.MyLocation
+                    !canAttendNow -> Icons.Default.Lock
+                    primaryType == AttendanceType.MASUK -> Icons.Default.CameraAlt
+                    else -> Icons.Default.Logout
+                },
+                contentDescription = null
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = primaryLabel,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (hasLocationPermission && !canAttendNow && gpsState.reading != null) {
+            Surface(
+                color = CrimsonContainer,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CrimsonError.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = OnCrimsonContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Presensi hanya dapat dilakukan di dalam radius ${geofence.radiusMeters}m dari lokasi yang ditentukan di Dashboard Admin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnCrimsonContainer
+                    )
+                }
+            }
+        }
+
+        if (hasCheckIn && !hasCheckOut) {
+            OutlinedButton(
+                onClick = { onStartSelfieAttendance(AttendanceType.MASUK) },
+                enabled = canAttendNow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("secondary_checkin_button"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Check-In Tambahan / Dinas", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingSyncBanner(
+    pendingCount: Int,
+    isConfigured: Boolean,
+    isSyncing: Boolean,
+    onSyncOrSetup: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = GoldContainer),
+        border = BorderStroke(1.dp, GoldAccent)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Sync,
+                contentDescription = null,
+                tint = OnGoldContainer
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "$pendingCount presensi belum terkirim ke Sheets",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = OnGoldContainer,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (isConfigured) "Ketuk Sinkronkan untuk mengunggah ke Google Sheets."
+                    else "Atur URL Apps Script di Pengaturan agar tersinkron.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OnGoldContainer.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = onSyncOrSetup,
+                enabled = !isSyncing,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
+                modifier = Modifier.testTag("sync_pending_button")
+            ) {
+                if (isSyncing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                } else {
+                    Text(
+                        text = if (isConfigured) "Sinkron" else "Setup",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomActivityCard(
+    latestRecord: AttendanceRecord?,
+    isSheetsConfigured: Boolean,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .testTag("bottom_activity_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = NavyContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (latestRecord != null) Icons.Default.History else Icons.Default.Verified,
+                        contentDescription = null,
+                        tint = NavyPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                if (latestRecord != null) {
+                    Text(
+                        text = "Aktivitas Terakhir • ${latestRecord.type}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val statusText = when (latestRecord.attendanceStatus) {
+                        AttendanceStatus.TEPAT_WAKTU -> "Tepat Waktu"
+                        AttendanceStatus.TERLAMBAT -> "Terlambat"
+                        else -> latestRecord.attendanceStatus
+                    }
+                    Text(
+                        text = "${latestRecord.date} ${latestRecord.time.take(5)} • $statusText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Text(
+                        text = "Presensi Pegawai Satpol PP",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (isSheetsConfigured) {
+                            "Terhubung ke Google Sheets • Ketuk lihat riwayat"
+                        } else {
+                            "Ketuk untuk atur URL Apps Script & profil pegawai"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun formatShortDateId(isoDate: String): String {
+    return try {
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val parsed = parser.parse(isoDate) ?: return isoDate
+        val formatter = SimpleDateFormat("dd MMM yyyy", Locale("id", "ID"))
+        formatter.format(parsed)
+    } catch (_: Exception) {
+        isoDate
+    }
+}
+
+private fun countElapsedWeekdaysInMonth(): Int {
     val cal = Calendar.getInstance()
     val todayDay = cal.get(Calendar.DAY_OF_MONTH)
-    var workDays = 0
+    var days = 0
     for (day in 1..todayDay) {
         cal.set(Calendar.DAY_OF_MONTH, day)
         val dow = cal.get(Calendar.DAY_OF_WEEK)
         if (dow != Calendar.SATURDAY && dow != Calendar.SUNDAY) {
-            workDays++
+            days++
         }
     }
-    return workDays.coerceAtLeast(1)
+    return days.coerceAtLeast(1)
 }

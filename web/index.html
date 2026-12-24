@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0E3C75">
+  <meta name="theme-color" content="#0F315C">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -19,27 +19,30 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --navy: #0E3C75;
-      --navy-mid: #164F96;
-      --navy-deep: #072347;
-      --navy-container: #DBE8F8;
-      --gold: #F2C94C;
+      --navy: #0F315C;
+      --navy-mid: #1A4B84;
+      --navy-deep: #081D38;
+      --navy-container: #DCE8F6;
+      --gold: #EAB308;
+      --gold-bg: #FEF9C3;
+      --gold-fg: #713F12;
       --emerald: #10B981;
       --emerald-bg: #D1FAE5;
       --emerald-fg: #065F46;
       --amber: #F59E0B;
       --amber-bg: #FEF3C7;
       --amber-fg: #92400E;
-      --red: #EF4444;
+      --red: #DC2626;
       --red-bg: #FEE2E2;
       --red-fg: #991B1B;
-      --bg: #F2F5F9;
+      --bg: #F3F6FA;
       --card: #FFFFFF;
+      --surface-alt: #E9EFF6;
       --text: #0F172A;
       --muted: #64748B;
       --border: #E2E8F0;
       --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
-      --shadow-hero: 0 12px 28px rgba(7, 35, 71, 0.20);
+      --shadow-hero: 0 12px 28px rgba(8, 29, 56, 0.22);
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --radius-lg: 20px;
@@ -116,12 +119,12 @@
       height: 40px;
       border-radius: 12px;
       background: var(--navy);
-      border: 1.5px solid rgba(242, 201, 76, 0.9);
+      border: 1.5px solid rgba(234, 179, 8, 0.92);
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      box-shadow: 0 3px 10px rgba(14, 60, 117, 0.16);
+      box-shadow: 0 3px 10px rgba(8, 29, 56, 0.18);
     }
     .brand-titles {
       flex: 1;
@@ -270,7 +273,7 @@
       font-size: 15px;
       overflow: hidden;
       flex-shrink: 0;
-      border: 1px solid rgba(14, 60, 117, 0.12);
+      border: 1px solid rgba(15, 49, 92, 0.12);
     }
     .avatar-box img { width: 100%; height: 100%; object-fit: cover; }
     .profile-info { flex: 1; min-width: 0; }
@@ -311,7 +314,7 @@
     }
     .icon-btn:active { background: rgba(15, 23, 42, 0.06); }
 
-    /* Hero Navy Card (Balanced Proportions) */
+    /* Refined Deep Royal Navy Hero Card */
     .hero-card {
       position: relative;
       border-radius: var(--radius-lg);
@@ -319,9 +322,9 @@
       color: #fff;
       overflow: hidden;
       background:
-        repeating-linear-gradient(45deg, rgba(255,255,255,0.03) 0, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 48px),
-        repeating-linear-gradient(-45deg, rgba(255,255,255,0.03) 0, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 48px),
-        linear-gradient(165deg, var(--navy-mid) 0%, var(--navy) 52%, var(--navy-deep) 100%);
+        radial-gradient(circle at 88% 12%, rgba(234, 179, 8, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 12% 84%, rgba(59, 130, 246, 0.18) 0%, transparent 50%),
+        linear-gradient(170deg, var(--navy-mid) 0%, var(--navy) 52%, var(--navy-deep) 100%);
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -337,14 +340,15 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 5px 10px;
+      padding: 5px 11px;
       border-radius: 99px;
       background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.14);
       font-size: 10.5px;
       font-weight: 800;
       letter-spacing: 0.45px;
     }
-    .dot-emerald { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
+    .dot-state { width: 7px; height: 7px; border-radius: 50%; background: #34D399; }
     .hero-clock { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; }
 
     .hero-shift-row {
@@ -354,18 +358,17 @@
       gap: 10px;
     }
     .shift-title { font-size: 16px; font-weight: 800; line-height: 1.2; }
-    .shift-sub { font-size: 11.5px; color: rgba(255,255,255,0.78); margin-top: 2px; }
     .hero-date-pill {
       font-size: 10.5px;
       font-weight: 600;
-      color: rgba(255,255,255,0.88);
-      background: rgba(255,255,255,0.10);
+      color: rgba(255,255,255,0.90);
+      background: rgba(255,255,255,0.11);
       padding: 4px 9px;
       border-radius: 8px;
       white-space: nowrap;
     }
 
-    /* Geofence Box */
+    /* Geofence Box inside Hero */
     .geofence-box {
       display: flex;
       align-items: center;
@@ -397,7 +400,7 @@
       text-overflow: ellipsis;
       letter-spacing: 0.2px;
     }
-    .geo-sub { font-size: 11px; color: rgba(255,255,255,0.78); }
+    .geo-sub { font-size: 10.5px; color: rgba(255,255,255,0.78); }
     .geo-status {
       display: flex;
       align-items: center;
@@ -408,38 +411,40 @@
       color: var(--gold);
     }
     .geo-status.ok { color: #6EE7B7; }
+    .geo-status.err { color: #FCA5A5; }
     .geo-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
     .spin { animation: spin 0.9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* Compact Proportional Ring */
-    .ring-wrap {
+    /* Open 240-Degree Arc Gauge */
+    .arc-wrap {
       display: flex;
       justify-content: center;
       align-items: center;
-      padding: 2px 0;
+      padding: 2px 0 0;
     }
-    .ring-box {
+    .arc-box {
       position: relative;
-      width: 128px;
-      height: 128px;
+      width: 152px;
+      height: 120px;
       display: flex;
       align-items: center;
       justify-content: center;
     }
-    .ring-svg { transform: rotate(-90deg); width: 128px; height: 128px; }
-    .ring-center {
+    .arc-svg { width: 152px; height: 120px; }
+    .arc-center {
       position: absolute;
       inset: 0;
+      padding-top: 12px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
     }
-    .ring-label { font-size: 9.5px; font-weight: 800; color: var(--gold); letter-spacing: 1px; }
-    .ring-pct { font-size: 28px; font-weight: 800; line-height: 1.1; margin: 2px 0; }
-    .ring-sub { font-size: 9.5px; color: rgba(255,255,255,0.82); letter-spacing: 0.7px; font-weight: 600; }
+    .arc-label { font-size: 9.5px; font-weight: 800; color: var(--gold); letter-spacing: 1px; }
+    .arc-pct { font-size: 30px; font-weight: 700; line-height: 1.1; margin: 2px 0; }
+    .arc-sub { font-size: 9.5px; color: rgba(255,255,255,0.82); letter-spacing: 0.75px; font-weight: 600; }
 
     .completeness-row {
       display: flex;
@@ -470,9 +475,7 @@
       padding: 0 2px;
       min-width: 0;
     }
-    .slot + .slot {
-      border-left: 1px solid rgba(255,255,255,0.10);
-    }
+    .slot + .slot { border-left: 1px solid rgba(255,255,255,0.10); }
     .slot-circle {
       width: 24px;
       height: 24px;
@@ -530,9 +533,9 @@
       transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
     }
     .btn:active { transform: scale(0.985); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn:disabled { opacity: 0.72; cursor: not-allowed; }
     .btn-primary { background: var(--navy); color: #fff; }
-    .btn-cta { min-height: 52px; border-radius: 15px; font-size: 14px; box-shadow: 0 6px 16px rgba(14, 60, 117, 0.18); }
+    .btn-cta { min-height: 52px; border-radius: 15px; font-size: 14px; box-shadow: 0 6px 16px rgba(15, 49, 92, 0.18); }
     .btn-emerald { background: var(--emerald); color: #fff; }
     .btn-emerald.btn-cta { box-shadow: 0 6px 16px rgba(16, 185, 129, 0.24); }
     .btn-gold { background: var(--gold); color: var(--navy-deep); }
@@ -544,7 +547,7 @@
 
     /* Pending Sync Card */
     .sync-card {
-      background: rgba(242, 201, 76, 0.18);
+      background: var(--gold-bg);
       border: 1px solid var(--gold);
       border-radius: var(--radius-md);
       padding: 12px 14px;
@@ -612,7 +615,7 @@
     .chip.active {
       background: var(--navy-container);
       color: var(--navy);
-      border-color: rgba(14, 60, 117, 0.22);
+      border-color: rgba(15, 49, 92, 0.24);
     }
 
     /* History Grid */
@@ -632,7 +635,7 @@
       width: 56px;
       height: 56px;
       border-radius: 12px;
-      background: rgba(14, 60, 117, 0.08);
+      background: var(--navy-container);
       color: var(--navy);
       overflow: hidden;
       display: flex;
@@ -647,7 +650,7 @@
     .history-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .badge-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .badge { padding: 2px 7px; border-radius: 6px; font-size: 10px; font-weight: 800; }
-    .b-navy { background: rgba(14, 60, 117, 0.12); color: var(--navy); }
+    .b-navy { background: var(--navy-container); color: var(--navy); }
     .b-ok { background: var(--emerald-bg); color: var(--emerald-fg); }
     .b-warn { background: var(--amber-bg); color: var(--amber-fg); }
     .history-time { font-size: 12.5px; font-weight: 700; }
@@ -705,7 +708,7 @@
       font-family: inherit;
       font-size: 13.5px;
     }
-    .field input:focus, .field select:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px rgba(14, 60, 117, 0.10); }
+    .field input:focus, .field select:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px rgba(15, 49, 92, 0.12); }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .test-box {
       padding: 9px 12px;
@@ -813,7 +816,7 @@
         cursor: pointer;
         text-align: left;
       }
-      .rail-btn:hover { background: #F1F5F9; color: var(--text); }
+      .rail-btn:hover { background: var(--surface-alt); color: var(--text); }
       .rail-btn.active {
         background: var(--navy-container);
         color: var(--navy);
@@ -842,10 +845,6 @@
         align-items: start;
         gap: 18px;
       }
-      .hero-card { padding: 20px; gap: 14px; }
-      .ring-box { width: 148px; height: 148px; }
-      .ring-svg { width: 148px; height: 148px; }
-      .ring-pct { font-size: 32px; }
       .desktop-quick-card { display: block; }
       .history-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
       .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -897,15 +896,15 @@
       font-weight: 600;
       margin-bottom: 10px;
     }
-    .gps-banner.ok { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); }
-    .gps-banner.warn { background: rgba(245, 158, 11, 0.22); border-color: var(--amber); }
+    .gps-banner.ok { background: rgba(16, 185, 129, 0.24); border-color: #34D399; }
+    .gps-banner.warn { background: rgba(245, 158, 11, 0.24); border-color: var(--amber); }
     .camera-stage {
       flex: 1;
       position: relative;
       border-radius: 22px;
       overflow: hidden;
       background: #0A1526;
-      border: 2px solid rgba(242, 201, 76, 0.65);
+      border: 2px solid rgba(234, 179, 8, 0.72);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -974,7 +973,7 @@
     .dialog-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(7, 35, 71, 0.62);
+      background: rgba(8, 29, 56, 0.64);
       z-index: 70;
       display: none;
       align-items: flex-end;
@@ -994,7 +993,7 @@
       max-width: 460px;
       max-height: 85dvh;
       overflow-y: auto;
-      box-shadow: 0 20px 50px rgba(7, 35, 71, 0.28);
+      box-shadow: 0 20px 50px rgba(8, 29, 56, 0.28);
     }
     .sheet-title { font-size: 16.5px; font-weight: 800; color: var(--navy); margin-bottom: 6px; }
     .step-item {
@@ -1065,7 +1064,7 @@
     <aside class="side-rail">
       <div class="rail-brand">
         <div class="brand-logo" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F2C94C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2l7 3v6c0 5.2-3.3 9.7-7 11-3.7-1.3-7-5.8-7-11V5l7-3z"/>
             <path d="M9 12l2 2 4-4"/>
           </svg>
@@ -1132,11 +1131,11 @@
         </div>
 
         <div class="beranda-grid">
-          <!-- Main Column: Hero Navy Card -->
+          <!-- Main Column: Refined Hero Navy Card -->
           <div class="beranda-main">
             <div class="hero-card">
               <div class="hero-top">
-                <div class="normal-pill"><span class="dot-emerald"></span> NORMAL</div>
+                <div class="normal-pill"><span id="dutyStatusDot" class="dot-state"></span> <span id="dutyStatusText">SIAP DINAS</span></div>
                 <div id="liveClock" class="hero-clock mono">--:--:-- WITA</div>
               </div>
 
@@ -1150,33 +1149,39 @@
 
               <div class="geofence-box" onclick="refreshGps(true)">
                 <div class="geo-icon-wrap">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E3C75" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F315C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
                     <circle cx="12" cy="12" r="7"/>
                   </svg>
                 </div>
                 <div class="geo-text">
                   <div id="officeNameHero" class="geo-name">SATUAN POLISI PAMONG PRAJA PROV. SULTENG</div>
-                  <div id="officeRadiusHero" class="geo-sub">Titik geofence presensi (Radius 100m)</div>
+                  <div id="officeRadiusHero" class="geo-sub">Radius presensi 100m dari lokasi kantor</div>
                   <div id="geoStatusInline" class="geo-status"><span class="geo-dot"></span><span id="geoStatusText">Ketuk untuk perbarui GPS</span></div>
                 </div>
-                <svg id="gpsRefreshIcon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F2C94C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0">
+                <svg id="gpsRefreshIcon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0">
                   <path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>
                 </svg>
               </div>
 
-              <div class="ring-wrap">
-                <div class="ring-box">
-                  <svg class="ring-svg" viewBox="0 0 128 128">
-                    <circle cx="64" cy="64" r="56" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="7.5"/>
-                    <circle id="ringProgress" cx="64" cy="64" r="56" fill="none" stroke="#F2C94C" stroke-width="7.5" stroke-linecap="round"
-                            stroke-dasharray="351.86" stroke-dashoffset="351.86" style="transition:stroke-dashoffset 0.6s ease"/>
-                    <circle id="ringDot" cx="120" cy="64" r="3.75" fill="#F2C94C"/>
+              <!-- Open 240-Degree Arc Gauge -->
+              <div class="arc-wrap">
+                <div class="arc-box">
+                  <svg class="arc-svg" viewBox="0 0 152 120" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#34D399"/>
+                        <stop offset="100%" stop-color="#EAB308"/>
+                      </linearGradient>
+                    </defs>
+                    <path d="M 24.9 97 A 59 59 0 1 1 127.1 97" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="9" stroke-linecap="round"/>
+                    <path id="arcProgress" d="M 24.9 97 A 59 59 0 1 1 127.1 97" fill="none" stroke="url(#arcGrad)" stroke-width="9" stroke-linecap="round"
+                          stroke-dasharray="247.1" stroke-dashoffset="247.1" style="transition:stroke-dashoffset 0.6s ease"/>
                   </svg>
-                  <div class="ring-center">
-                    <span class="ring-label">KEHADIRAN</span>
-                    <span id="ringPct" class="ring-pct num">0%</span>
-                    <span class="ring-sub">HARI KERJA</span>
+                  <div class="arc-center">
+                    <span class="arc-label">KEHADIRAN</span>
+                    <span id="arcPct" class="arc-pct mono">0%</span>
+                    <span class="arc-sub">BULAN INI</span>
                   </div>
                 </div>
               </div>
@@ -1212,15 +1217,14 @@
 
               <div class="hero-divider"></div>
               <div class="hero-footer">
-                <span>Tingkat Disiplin Bulan Ini</span>
-                <b id="disciplineFooter" class="num">0% (0/1 Hari Kerja)</b>
+                <span>Rekap Kehadiran Bulan Ini</span>
+                <b id="disciplineFooter" class="num">0% (0/1 hari)</b>
               </div>
             </div>
           </div>
 
           <!-- Side Column: Profile, Primary Action, Sync, Activity -->
           <div class="beranda-side">
-            <!-- Profile Card -->
             <div class="card profile-card">
               <div id="profileAvatar" class="avatar-box">PE</div>
               <div class="profile-info">
@@ -1240,7 +1244,6 @@
               </button>
             </div>
 
-            <!-- Primary CTA -->
             <button id="primaryCtaBtn" class="btn btn-primary btn-cta" onclick="openSelfieModal()">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
@@ -1248,12 +1251,11 @@
               </svg>
               <span id="primaryCtaLabel">Check-In Masuk (Selfie &amp; GPS)</span>
             </button>
-            <div id="geoLockNotice" style="display:none;font-size:12px;color:#B91C1C;background:#FEE2E2;border:1px solid #FECACA;padding:9px 12px;border-radius:12px;line-height:1.4"></div>
+            <div id="geoLockNotice" style="display:none;font-size:12px;color:#991B1B;background:#FEE2E2;border:1px solid #FECACA;padding:9px 12px;border-radius:12px;line-height:1.4"></div>
             <button id="secondaryCheckInBtn" class="btn btn-outline" style="display:none" onclick="openSelfieModal('MASUK')">
               Check-In Tambahan / Dinas
             </button>
 
-            <!-- Pending Sync Banner -->
             <div id="pendingSyncBanner" class="sync-card">
               <div class="sync-card-text">
                 <b id="pendingSyncTitle">0 presensi belum terkirim</b>
@@ -1262,7 +1264,6 @@
               <button id="syncBtn" class="btn btn-primary" style="width:auto;padding:9px 14px;min-height:40px" onclick="handleSyncBanner()">Sinkron</button>
             </div>
 
-            <!-- Bottom Activity Card -->
             <div class="card activity-card" onclick="handleActivityCardClick()">
               <div class="activity-icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1278,7 +1279,6 @@
               </svg>
             </div>
 
-            <!-- Desktop Shortcut Tip Card -->
             <div class="card desktop-quick-card">
               <div class="form-title" style="margin-bottom:6px;font-size:13.5px">Pintasan iPhone &amp; Akses Cepat</div>
               <p style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:10px">
@@ -1301,7 +1301,7 @@
             <div id="historyCountText" class="brand-kicker" style="text-transform:none;letter-spacing:0;font-weight:500">0 catatan tersimpan</div>
           </div>
           <button class="icon-btn" aria-label="Segarkan riwayat" onclick="refreshHistoryFromSheets()">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E3C75" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F315C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>
             </svg>
           </button>
@@ -1369,12 +1369,12 @@
             <p style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:10px">
               Lokasi dan jam absensi diatur melalui Dashboard Admin Apps Script. Presensi hanya dapat dilakukan di dalam radius lokasi berikut.
             </p>
-            <div class="field"><label for="gName">Nama Lokasi Kantor</label><input type="text" id="gName" readonly style="background:#F1F5F9;color:#334155"></div>
+            <div class="field"><label for="gName">Nama Lokasi Kantor</label><input type="text" id="gName" readonly style="background:var(--surface-alt);color:var(--text)"></div>
             <div class="grid-2">
-              <div class="field"><label for="gLat">Latitude</label><input type="text" id="gLat" readonly style="background:#F1F5F9;color:#334155"></div>
-              <div class="field"><label for="gLng">Longitude</label><input type="text" id="gLng" readonly style="background:#F1F5F9;color:#334155"></div>
+              <div class="field"><label for="gLat">Latitude</label><input type="text" id="gLat" readonly style="background:var(--surface-alt);color:var(--text)"></div>
+              <div class="field"><label for="gLng">Longitude</label><input type="text" id="gLng" readonly style="background:var(--surface-alt);color:var(--text)"></div>
             </div>
-            <div class="field"><label for="gRadius">Radius Diizinkan (meter)</label><input type="text" id="gRadius" readonly style="background:#F1F5F9;color:#334155"></div>
+            <div class="field"><label for="gRadius">Radius Diizinkan (meter)</label><input type="text" id="gRadius" readonly style="background:var(--surface-alt);color:var(--text)"></div>
             <div class="btn-row">
               <button class="btn btn-outline" onclick="pullConfigFromSheets(false)">Tarik Lokasi</button>
               <button class="btn btn-primary" onclick="openWebAdmin()">Dashboard Admin</button>
@@ -1420,7 +1420,7 @@
           <b id="selfieModalTitle">Verifikasi Check-In Masuk</b>
           <span id="selfieModalOffice">Satuan Polisi Pamong Praja Prov. Sulteng</span>
         </div>
-        <button class="icon-btn" style="color:#F2C94C" aria-label="Segarkan GPS" onclick="refreshGps(true)">
+        <button class="icon-btn" style="color:#EAB308" aria-label="Segarkan GPS" onclick="refreshGps(true)">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
         </button>
       </div>
@@ -1433,7 +1433,7 @@
         <div id="faceGuide" class="face-guide"></div>
         <div id="camHint" class="cam-hint">Posisikan wajah di dalam bingkai</div>
         <div id="camFallback" class="cam-fallback">
-          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#F2C94C" stroke-width="1.8"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="1.8"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
           <b style="font-size:15px;color:#fff">Ambil Selfie dengan Kamera iPhone</b>
           <span style="font-size:12.5px">Ketuk tombol di bawah untuk membuka kamera depan bawaan perangkat.</span>
           <button class="btn btn-gold" style="width:auto" onclick="triggerNativeCamera()">Buka Kamera Depan</button>
@@ -1474,7 +1474,7 @@
         <div class="step-num">3</div>
         <div class="step-text">Pastikan nama pintasan adalah <b>B-INTEG</b>, lalu ketuk <b>Tambah (Add)</b> di kanan atas.</div>
       </div>
-      <p style="font-size:11.5px;color:var(--muted);background:#F1F5F9;padding:10px 12px;border-radius:10px;margin:10px 0 14px">
+      <p style="font-size:11.5px;color:var(--muted);background:var(--surface-alt);padding:10px 12px;border-radius:10px;margin:10px 0 14px">
         Izinkan akses <b>Lokasi (GPS)</b> dan <b>Kamera</b> saat pertama kali membuka pintasan agar verifikasi presensi berjalan akurat.
       </p>
       <button class="btn btn-primary" onclick="closeInstallModal()">Mengerti</button>
@@ -1497,7 +1497,7 @@
 
   <script>
     const STORAGE_KEY = 'absenku_satpolpp_web_v1';
-    const RING_CIRCUM = 351.86; // 2 * pi * 56
+    const ARC_LEN = 247.1; // 240 deg * pi/180 * 59
     const DEFAULT_STATE = {
       backend: { url: '', apiKey: '' },
       profile: {
@@ -1632,8 +1632,8 @@
       const tick = () => {
         const now = new Date();
         document.getElementById('liveClock').textContent = getNowTime() + ' ' + getTzLabel();
-        document.getElementById('heroDatePill').textContent =
-          now.getDate() + ' ' + months[now.getMonth()] + ' ' + now.getFullYear();
+        const dateEl = document.getElementById('heroDatePill');
+        if (dateEl) dateEl.textContent = now.getDate() + ' ' + months[now.getMonth()] + ' ' + now.getFullYear();
       };
       tick();
       setInterval(tick, 1000);
@@ -1783,22 +1783,19 @@
       const maxR = Number(state.geofence.radiusMeters || 100);
 
       if (gpsState.loading) {
-        inline.className = 'geo-status';
-        textEl.textContent = 'Memindai satelit GPS...';
-        modalBanner.className = 'gps-banner';
-        modalBanner.textContent = 'Mendeteksi lokasi GPS akurat...';
+        if (inline) inline.className = 'geo-status';
+        if (textEl) textEl.textContent = 'Memindai satelit GPS...';
+        if (modalBanner) { modalBanner.className = 'gps-banner'; modalBanner.textContent = 'Mendeteksi lokasi GPS akurat...'; }
         updateGpsLockControls();
         return;
       }
       if (gpsState.error || !gpsState.reading) {
-        inline.className = 'geo-status';
-        textEl.textContent = gpsState.error || 'Ketuk untuk perbarui GPS';
-        distEl.textContent = '--';
-        badgeEl.textContent = 'Menunggu';
-        badgeEl.className = 'slot-badge';
-        iconEl.className = 'slot-circle';
-        modalBanner.className = 'gps-banner warn';
-        modalBanner.textContent = gpsState.error || 'Sinyal GPS belum tersedia. Ketuk refresh di kanan atas.';
+        if (inline) inline.className = 'geo-status';
+        if (textEl) textEl.textContent = gpsState.error || 'Ketuk untuk perbarui GPS';
+        if (distEl) distEl.textContent = '--';
+        if (badgeEl) { badgeEl.textContent = 'Menunggu'; badgeEl.className = 'slot-badge'; }
+        if (iconEl) iconEl.className = 'slot-circle';
+        if (modalBanner) { modalBanner.className = 'gps-banner warn'; modalBanner.textContent = gpsState.error || 'Sinyal GPS belum tersedia. Ketuk refresh di kanan atas.'; }
         updateGpsLockControls();
         return;
       }
@@ -1806,25 +1803,19 @@
       const d = Math.round(gpsState.distanceMeters || 0);
       const acc = Math.round(gpsState.reading.accuracy || 0);
       if (gpsState.insideRadius) {
-        inline.className = 'geo-status ok';
-        textEl.textContent = 'Dalam Radius (' + d + 'm / maks ' + maxR + 'm) • GPS Akurat';
-        badgeEl.textContent = 'Dalam Radius';
-        badgeEl.className = 'slot-badge ok';
-        iconEl.className = 'slot-circle ok';
-        modalBanner.className = 'gps-banner ok';
-        modalBanner.textContent = 'Dalam Radius Kantor (' + d + ' m / maks ' + maxR + ' m) • Akurasi ±' + acc + ' m';
+        if (inline) inline.className = 'geo-status ok';
+        if (textEl) textEl.textContent = 'Dalam Radius (' + d + 'm / maks ' + maxR + 'm) • Terverifikasi';
+        if (badgeEl) { badgeEl.textContent = 'Dalam Area'; badgeEl.className = 'slot-badge ok'; }
+        if (iconEl) iconEl.className = 'slot-circle ok';
+        if (modalBanner) { modalBanner.className = 'gps-banner ok'; modalBanner.textContent = 'Dalam Radius Kantor (' + d + ' m / maks ' + maxR + ' m) • Akurasi ±' + acc + ' m'; }
       } else {
-        inline.className = 'geo-status';
-        textEl.textContent = 'Luar Lokasi (' + d + 'm, maks ' + maxR + 'm) • Dikunci';
-        textEl.style.color = '#FCA5A5';
-        badgeEl.textContent = 'Dikunci';
-        badgeEl.className = 'slot-badge warn';
-        iconEl.className = 'slot-circle warn';
-        modalBanner.className = 'gps-banner warn';
-        modalBanner.textContent = 'Di Luar Lokasi Dashboard (' + d + ' m, maks ' + maxR + ' m) • Presensi dikunci';
+        if (inline) inline.className = 'geo-status err';
+        if (textEl) textEl.textContent = 'Luar Lokasi (' + d + 'm, maks ' + maxR + 'm) • Dikunci';
+        if (badgeEl) { badgeEl.textContent = 'Luar Area'; badgeEl.className = 'slot-badge warn'; }
+        if (iconEl) iconEl.className = 'slot-circle warn';
+        if (modalBanner) { modalBanner.className = 'gps-banner warn'; modalBanner.textContent = 'Di Luar Lokasi Dashboard (' + d + ' m, maks ' + maxR + ' m) • Presensi dikunci'; }
       }
-      if (gpsState.insideRadius) textEl.style.color = '';
-      distEl.textContent = d + 'm';
+      if (distEl) distEl.textContent = d + 'm';
       updateGpsLockControls();
     }
 
@@ -1851,8 +1842,16 @@
 
       document.getElementById('shiftHoursText').textContent = state.profile.shiftStart + ' – ' + state.profile.shiftEnd;
       document.getElementById('officeNameHero').textContent = String(state.geofence.officeName || '').toUpperCase();
-      document.getElementById('officeRadiusHero').textContent =
-        'Titik geofence presensi (Radius ' + state.geofence.radiusMeters + 'm)';
+      const radHero = document.getElementById('officeRadiusHero');
+      if (radHero) radHero.textContent = 'Radius presensi ' + state.geofence.radiusMeters + 'm dari lokasi kantor';
+
+      const statusText = document.getElementById('dutyStatusText');
+      const statusDot = document.getElementById('dutyStatusDot');
+      if (statusText && statusDot) {
+        if (todayIn && todayOut) { statusText.textContent = 'SELESAI'; statusDot.style.background = '#10B981'; }
+        else if (todayIn) { statusText.textContent = 'BERTUGAS'; statusDot.style.background = '#EAB308'; }
+        else { statusText.textContent = 'SIAP DINAS'; statusDot.style.background = '#34D399'; }
+      }
 
       const monthPrefix = today.slice(0, 7);
       const presentDays = new Set(
@@ -1860,15 +1859,18 @@
       ).size;
       const elapsedDays = countElapsedWorkDays();
       const pct = Math.min(100, Math.round((presentDays * 100) / elapsedDays));
-      document.getElementById('ringProgress').style.strokeDashoffset = String(RING_CIRCUM - (pct / 100) * RING_CIRCUM);
-      document.getElementById('ringDot').style.display = pct === 0 ? 'block' : 'none';
-      document.getElementById('ringPct').textContent = pct + '%';
-      document.getElementById('disciplineFooter').textContent = pct + '% (' + presentDays + '/' + elapsedDays + ' Hari Kerja)';
+      const arcEl = document.getElementById('arcProgress');
+      if (arcEl) arcEl.style.strokeDashoffset = String(ARC_LEN - (pct / 100) * ARC_LEN);
+      const arcPct = document.getElementById('arcPct');
+      if (arcPct) arcPct.textContent = pct + '%';
+      document.getElementById('disciplineFooter').textContent = pct + '% (' + presentDays + '/' + elapsedDays + ' hari)';
 
-      document.getElementById('completenessText').textContent =
-        (todayIn && todayOut) ? 'Presensi hari ini sudah lengkap'
-        : todayIn ? 'Sudah check-in • Menunggu check-out pulang'
-        : 'Belum check-in hari ini';
+      const compEl = document.getElementById('completenessText');
+      if (compEl) {
+        compEl.textContent = (todayIn && todayOut) ? 'Presensi hari ini sudah lengkap'
+          : todayIn ? 'Sudah check-in • Menunggu check-out pulang'
+          : 'Belum check-in hari ini';
+      }
 
       const inTime = document.getElementById('slotInTime');
       const inBadge = document.getElementById('slotInBadge');
@@ -1878,12 +1880,12 @@
         const late = todayIn.attendanceStatus === 'TERLAMBAT';
         inBadge.textContent = late ? 'Terlambat' : 'Terverifikasi';
         inBadge.className = 'slot-badge ' + (late ? 'warn' : 'ok');
-        inIcon.className = 'slot-circle ' + (late ? 'warn' : 'ok');
+        if (inIcon) inIcon.className = 'slot-circle ' + (late ? 'warn' : 'ok');
       } else {
         inTime.textContent = '--:--';
         inBadge.textContent = 'Buka ' + state.profile.shiftStart;
         inBadge.className = 'slot-badge';
-        inIcon.className = 'slot-circle';
+        if (inIcon) inIcon.className = 'slot-circle';
       }
 
       const outTime = document.getElementById('slotOutTime');
@@ -1893,12 +1895,12 @@
         outTime.textContent = String(todayOut.time).slice(0, 5);
         outBadge.textContent = 'Terverifikasi';
         outBadge.className = 'slot-badge ok';
-        outIcon.className = 'slot-circle ok';
+        if (outIcon) outIcon.className = 'slot-circle ok';
       } else {
         outTime.textContent = '--:--';
         outBadge.textContent = 'Buka ' + state.profile.shiftEnd;
         outBadge.className = 'slot-badge';
-        outIcon.className = 'slot-circle';
+        if (outIcon) outIcon.className = 'slot-circle';
       }
 
       const cta = document.getElementById('primaryCtaBtn');
