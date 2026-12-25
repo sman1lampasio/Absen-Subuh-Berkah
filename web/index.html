@@ -581,36 +581,6 @@
     .sync-card-text b { font-size: 12.5px; display: block; }
     .sync-card-text span { font-size: 11px; color: var(--muted); display: block; }
 
-    /* Activity Bottom Card */
-    .activity-card {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 14px;
-      cursor: pointer;
-    }
-    .activity-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 11px;
-      background: var(--navy-container);
-      color: var(--navy);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .activity-text { flex: 1; min-width: 0; }
-    .activity-text b { font-size: 13px; display: block; }
-    .activity-text span {
-      font-size: 11.5px;
-      color: var(--muted);
-      display: block;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
     /* Filter chips */
     .chips-row {
       display: flex;
@@ -1279,21 +1249,6 @@
                 <span id="pendingSyncSub">Ketuk Sinkron untuk mengunggah ke Google Sheets.</span>
               </div>
               <button id="syncBtn" class="btn btn-primary" style="width:auto;padding:9px 14px;min-height:40px" onclick="handleSyncBanner()">Sinkron</button>
-            </div>
-
-            <div class="card activity-card" onclick="handleActivityCardClick()">
-              <div class="activity-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>
-                </svg>
-              </div>
-              <div class="activity-text">
-                <b id="activityTitle">Presensi Pegawai Satpol PP</b>
-                <span id="activitySub">Ketuk untuk atur URL Apps Script &amp; profil</span>
-              </div>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 18l6-6-6-6"/>
-              </svg>
             </div>
 
             <div class="card desktop-quick-card">
@@ -2025,27 +1980,8 @@
         syncBanner.classList.remove('show');
       }
 
-      const latest = state.records[0];
-      if (latest) {
-        const st = latest.attendanceStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu'
-          : latest.attendanceStatus === 'TERLAMBAT' ? 'Terlambat'
-          : latest.attendanceStatus === 'DINAS_LUAR' ? 'Dinas Luar'
-          : latest.attendanceStatus;
-        document.getElementById('activityTitle').textContent = 'Aktivitas Terakhir • ' + latest.type;
-        document.getElementById('activitySub').textContent = latest.date + ' ' + String(latest.time).slice(0, 5) + ' • ' + st;
-      } else {
-        document.getElementById('activityTitle').textContent = 'Presensi Pegawai Satpol PP';
-        document.getElementById('activitySub').textContent = configured
-          ? 'Terhubung ke Google Sheets • Ketuk lihat riwayat'
-          : 'Ketuk untuk atur URL Apps Script & profil';
-      }
-
       renderGpsUi();
       renderHistory();
-    }
-
-    function handleActivityCardClick() {
-      switchTab(state.records.length > 0 ? 'riwayat' : 'pengaturan');
     }
 
     function setHistoryFilter(filter, el) {

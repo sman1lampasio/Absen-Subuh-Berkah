@@ -29,14 +29,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MyLocation
@@ -169,7 +167,6 @@ fun BerandaScreen(
     val todayCheckOut = remember(records, todayIsoDate) {
         records.firstOrNull { it.date == todayIsoDate && it.type == AttendanceType.PULANG }
     }
-    val latestRecord = remember(records) { records.firstOrNull() }
     val pendingSyncCount = remember(records) {
         records.count { !it.syncedToSheets }
     }
@@ -276,15 +273,6 @@ fun BerandaScreen(
                         }
                     )
                 }
-            }
-
-            // 6. Bottom Activity Card
-            item {
-                BottomActivityCard(
-                    latestRecord = latestRecord,
-                    isSheetsConfigured = backendConfig.isConfigured,
-                    onClick = if (latestRecord != null) onOpenHistory else onOpenSettings
-                )
             }
 
             item { Spacer(modifier = Modifier.height(6.dp)) }
@@ -1252,93 +1240,6 @@ private fun PendingSyncBanner(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun BottomActivityCard(
-    latestRecord: AttendanceRecord?,
-    isSheetsConfigured: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .testTag("bottom_activity_card"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = NavyContainer,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (latestRecord != null) Icons.Default.History else Icons.Default.Verified,
-                        contentDescription = null,
-                        tint = NavyPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                if (latestRecord != null) {
-                    Text(
-                        text = "Aktivitas Terakhir • ${latestRecord.type}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    val statusText = when (latestRecord.attendanceStatus) {
-                        AttendanceStatus.TEPAT_WAKTU -> "Tepat Waktu"
-                        AttendanceStatus.TERLAMBAT -> "Terlambat"
-                        AttendanceStatus.DINAS_LUAR -> "Dinas Luar"
-                        else -> latestRecord.attendanceStatus
-                    }
-                    Text(
-                        text = "${latestRecord.date} ${latestRecord.time.take(5)} • $statusText",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                } else {
-                    Text(
-                        text = "Presensi Pegawai Satpol PP",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isSheetsConfigured) {
-                            "Terhubung ke Google Sheets • Ketuk lihat riwayat"
-                        } else {
-                            "Ketuk untuk atur URL Apps Script & profil pegawai"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
