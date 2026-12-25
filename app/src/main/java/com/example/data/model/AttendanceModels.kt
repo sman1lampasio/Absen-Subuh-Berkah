@@ -16,7 +16,7 @@ data class EmployeeProfile(
 
 @JsonClass(generateAdapter = true)
 data class OfficeGeofence(
-    val officeName: String = "Satuan Polisi Pamong Praja Prov. Sulteng",
+    val officeName: String = "Kantor Satpol PP Prov. Sulteng",
     val latitude: Double = -0.897553,
     val longitude: Double = 119.878073,
     val radiusMeters: Int = 100,
@@ -99,7 +99,7 @@ data class EmployeeDailyStatus(
 
 @JsonClass(generateAdapter = true)
 data class OfficeConfigDto(
-    val officeName: String = "Satuan Polisi Pamong Praja Prov. Sulteng",
+    val officeName: String = "Kantor Satpol PP Prov. Sulteng",
     val latitude: Double = -0.897553,
     val longitude: Double = 119.878073,
     val radiusMeters: Double = 100.0,

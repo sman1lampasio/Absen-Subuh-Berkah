@@ -128,9 +128,16 @@ class AttendanceRepository(
         fallbackNip: String = ""
     ) {
         val currentProfile = preferencesStore.employeeProfile.first()
+        val cleanOfficeName = dto.officeName.trim().let {
+            if (it.isEmpty() || it.equals("Kantor Pusat", ignoreCase = true)) {
+                "Kantor Satpol PP Prov. Sulteng"
+            } else {
+                it.replace(Regex("Kantor\\s+Pusat", RegexOption.IGNORE_CASE), "Kantor Satpol PP Prov. Sulteng")
+            }
+        }
         preferencesStore.saveOfficeGeofence(
             OfficeGeofence(
-                officeName = dto.officeName,
+                officeName = cleanOfficeName,
                 latitude = dto.latitude,
                 longitude = dto.longitude,
                 radiusMeters = dto.radiusMeters.roundToInt().coerceIn(20, 5000),

@@ -1142,7 +1142,7 @@
                   </svg>
                 </div>
                 <div class="geo-text">
-                  <div id="officeNameHero" class="geo-name">SATUAN POLISI PAMONG PRAJA PROV. SULTENG</div>
+                  <div id="officeNameHero" class="geo-name">KANTOR SATPOL PP PROV. SULTENG</div>
                   <div id="officeRadiusHero" class="geo-sub">Radius presensi 100m dari lokasi kantor</div>
                   <div id="geoStatusInline" class="geo-status"><span class="geo-dot"></span><span id="geoStatusText">Ketuk untuk perbarui GPS</span></div>
                 </div>
@@ -1389,7 +1389,7 @@
         </button>
         <div class="title">
           <b id="selfieModalTitle">Verifikasi Check-In Masuk</b>
-          <span id="selfieModalOffice">Satuan Polisi Pamong Praja Prov. Sulteng</span>
+          <span id="selfieModalOffice">Kantor Satpol PP Prov. Sulteng</span>
         </div>
         <button class="icon-btn" style="color:#EAB308" aria-label="Segarkan GPS" onclick="refreshGps(true)">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
@@ -1480,7 +1480,7 @@
         workDays: 'Senin - Jumat'
       },
       geofence: {
-        officeName: 'Satuan Polisi Pamong Praja Prov. Sulteng',
+        officeName: 'Kantor Satpol PP Prov. Sulteng',
         latitude: -0.897553,
         longitude: 119.878073,
         radiusMeters: 100,
@@ -1523,6 +1523,12 @@
       return String(h).padStart(2, '0') + ':' + String(mn).padStart(2, '0');
     }
 
+    function normalizeOfficeName(val) {
+      const s = String(val || '').trim();
+      if (!s || s.toLowerCase() === 'kantor pusat') return 'Kantor Satpol PP Prov. Sulteng';
+      return s.replace(/kantor\s+pusat/gi, 'Kantor Satpol PP Prov. Sulteng');
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -1531,10 +1537,12 @@
         const prof = Object.assign({}, DEFAULT_STATE.profile, parsed.profile || {});
         prof.shiftStart = cleanShiftTime(prof.shiftStart, '08:00');
         prof.shiftEnd = cleanShiftTime(prof.shiftEnd, '16:00');
+        const geo = Object.assign({}, DEFAULT_STATE.geofence, parsed.geofence || {});
+        geo.officeName = normalizeOfficeName(geo.officeName);
         return {
           backend: Object.assign({}, DEFAULT_STATE.backend, parsed.backend || {}),
           profile: prof,
-          geofence: Object.assign({}, DEFAULT_STATE.geofence, parsed.geofence || {}),
+          geofence: geo,
           records: Array.isArray(parsed.records) ? parsed.records : [],
           iosBannerDismissed: Boolean(parsed.iosBannerDismissed)
         };
@@ -2449,7 +2457,7 @@
         if (res && res.ok && res.officeConfig) {
           const c = res.officeConfig;
           state.geofence = {
-            officeName: c.officeName || state.geofence.officeName,
+            officeName: normalizeOfficeName(c.officeName || state.geofence.officeName),
             latitude: Number(c.latitude || state.geofence.latitude),
             longitude: Number(c.longitude || state.geofence.longitude),
             radiusMeters: Number(c.radiusMeters || state.geofence.radiusMeters),
@@ -2552,7 +2560,7 @@
 
     function saveGeofenceForm() {
       state.geofence = {
-        officeName: document.getElementById('gName').value.trim() || 'Satuan Polisi Pamong Praja Prov. Sulteng',
+        officeName: normalizeOfficeName(document.getElementById('gName').value),
         latitude: Number(document.getElementById('gLat').value || -0.897553),
         longitude: Number(document.getElementById('gLng').value || 119.878073),
         radiusMeters: Number(document.getElementById('gRadius').value || 100)

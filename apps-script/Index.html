@@ -752,7 +752,7 @@
               <div class="card-title"><span>Pengaturan Titik Geofence &amp; Radius Kantor Utama</span></div>
               <p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Pegawai hanya dapat melakukan presensi di dalam radius titik ini (kecuali pos khusus atau status Dinas Luar).</p>
               <div class="grid-2">
-                <div><label class="field">Nama Lokasi / Kantor</label><input type="text" id="cfgOfficeName" placeholder="Satuan Polisi Pamong Praja Prov. Sulteng"></div>
+                <div><label class="field">Nama Lokasi / Kantor</label><input type="text" id="cfgOfficeName" placeholder="Kantor Satpol PP Prov. Sulteng"></div>
                 <div><label class="field">Radius Toleransi (Meter)</label><input type="number" id="cfgRadius" min="20" max="5000" value="100"></div>
                 <div><label class="field">Latitude</label><input type="number" step="0.000001" id="cfgLat"></div>
                 <div><label class="field">Longitude</label><input type="number" step="0.000001" id="cfgLng"></div>
@@ -1010,7 +1010,6 @@
             }
             ADMIN_TOKEN = res.token; setAdminName(res.username);
             try { sessionStorage.setItem(SESS_KEY, ADMIN_TOKEN); } catch (e) {}
-            G("loginPass").value = "";
             initPortal(false);
           })
           .withFailureHandler(function (err) { btn.disabled = false; updateLoginModeUi(); showLoginScreen("Error: " + err.message); })
@@ -1068,13 +1067,20 @@
     function initPortal(silentFail) {
       google.script.run
         .withSuccessHandler(function (res) {
-          if (!res || !res.ok) {
-            if (res && res.needsSetup) NEEDS_SETUP = true;
-            ADMIN_TOKEN = "";
-            try { sessionStorage.removeItem(SESS_KEY); } catch (e) {}
-            showLoginScreen(silentFail ? "" : ((res && res.message) || "Silakan login kembali."));
+          if (!res) {
+            showLoginScreen(silentFail ? "" : "Gagal membaca respons dashboard dari server. Coba refresh atau Deploy versi baru di Apps Script.");
             return;
           }
+          if (!res.ok) {
+            if (res.needsSetup) NEEDS_SETUP = true;
+            if (res.requiresAuth) {
+              ADMIN_TOKEN = "";
+              try { sessionStorage.removeItem(SESS_KEY); } catch (e) {}
+            }
+            showLoginScreen(silentFail ? "" : (res.message || "Silakan login kembali."));
+            return;
+          }
+          G("loginPass").value = "";
           G("loginScreen").style.display = "none";
           G("appShell").style.display = "block";
           setAdminName(res.adminUsername || ADMIN_USER || "admin");
@@ -1110,7 +1116,7 @@
       G("cfgWorkStart").value = ws; G("cfgWorkEnd").value = we;
       G("cfgTolerance").value = cfg.lateToleranceMinutes != null ? cfg.lateToleranceMinutes : 15;
       G("cfgWorkDays").value = cfg.workDays || "Senin - Jumat";
-      G("cfgOfficeName").value = cfg.officeName || "Satuan Polisi Pamong Praja Prov. Sulteng";
+      G("cfgOfficeName").value = cfg.officeName || "Kantor Satpol PP Prov. Sulteng";
       G("cfgRadius").value = cfg.radiusMeters || 100;
       G("cfgLat").value = cfg.latitude || -0.897553;
       G("cfgLng").value = cfg.longitude || 119.878073;
@@ -1456,7 +1462,7 @@
       var payload = {
         adminToken: ADMIN_TOKEN, workStart: G("cfgWorkStart").value, workEnd: G("cfgWorkEnd").value,
         lateToleranceMinutes: Number(G("cfgTolerance").value || 15), workDays: G("cfgWorkDays").value,
-        officeName: G("cfgOfficeName").value.trim() || "Satuan Polisi Pamong Praja Prov. Sulteng",
+        officeName: G("cfgOfficeName").value.trim() || "Kantor Satpol PP Prov. Sulteng",
         radiusMeters: Number(G("cfgRadius").value || 100), latitude: Number(G("cfgLat").value || 0), longitude: Number(G("cfgLng").value || 0)
       };
       google.script.run

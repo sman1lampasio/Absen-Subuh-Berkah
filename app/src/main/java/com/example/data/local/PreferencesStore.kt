@@ -73,7 +73,7 @@ class PreferencesStore(private val context: Context) {
 
     val officeGeofence: Flow<OfficeGeofence> = context.dataStore.data.map { prefs ->
         OfficeGeofence(
-            officeName = prefs[Keys.OFFICE_NAME] ?: "Satuan Polisi Pamong Praja Prov. Sulteng",
+            officeName = normalizeOfficeName(prefs[Keys.OFFICE_NAME]),
             latitude = prefs[Keys.OFFICE_LAT] ?: -0.897553,
             longitude = prefs[Keys.OFFICE_LNG] ?: 119.878073,
             radiusMeters = prefs[Keys.OFFICE_RADIUS] ?: 100,
@@ -117,7 +117,7 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun saveOfficeGeofence(geofence: OfficeGeofence) {
         context.dataStore.edit { prefs ->
-            prefs[Keys.OFFICE_NAME] = geofence.officeName.trim()
+            prefs[Keys.OFFICE_NAME] = normalizeOfficeName(geofence.officeName)
             prefs[Keys.OFFICE_LAT] = geofence.latitude
             prefs[Keys.OFFICE_LNG] = geofence.longitude
             prefs[Keys.OFFICE_RADIUS] = geofence.radiusMeters.coerceIn(20, 5000)
@@ -164,6 +164,15 @@ class PreferencesStore(private val context: Context) {
                 .distinctBy { it.id }
                 .sortedByDescending { "${it.date} ${it.time}" }
             prefs[Keys.LOCAL_RECORDS_JSON] = recordListAdapter.toJson(merged.take(200))
+        }
+    }
+
+    private fun normalizeOfficeName(raw: String?): String {
+        val cleaned = raw?.trim().orEmpty()
+        return if (cleaned.isEmpty() || cleaned.equals("Kantor Pusat", ignoreCase = true)) {
+            "Kantor Satpol PP Prov. Sulteng"
+        } else {
+            cleaned.replace(Regex("Kantor\\s+Pusat", RegexOption.IGNORE_CASE), "Kantor Satpol PP Prov. Sulteng")
         }
     }
 }
