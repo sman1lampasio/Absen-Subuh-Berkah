@@ -1381,14 +1381,13 @@
           </div>
 
           <div class="card">
-            <div class="form-title">Profil Pegawai</div>
-            <div class="field"><label for="pNip">NIP Pegawai</label><input type="text" id="pNip" inputmode="numeric"></div>
-            <div class="field"><label for="pNama">Nama Pegawai</label><input type="text" id="pNama"></div>
-            <div class="grid-2">
-              <div class="field"><label for="pJabatan">Jabatan</label><input type="text" id="pJabatan"></div>
-              <div class="field"><label for="pDivisi">Bidang / Unit</label><input type="text" id="pDivisi"></div>
-            </div>
-            <button class="btn btn-primary" onclick="saveProfileForm()">Simpan Profil Pegawai</button>
+            <div class="form-title">Data Pegawai</div>
+            <p style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:10px">
+              Masukkan NIP lalu ketuk <b>Tarik Data Pegawai</b> untuk mengambil profil, jadwal dinas, dan lokasi tugas langsung dari Dashboard Admin.
+            </p>
+            <div class="field"><label for="pNip">NIP Pegawai</label><input type="text" id="pNip" inputmode="numeric" placeholder="Contoh: 198501012010011001"></div>
+            <button class="btn btn-primary" id="pullProfileBtn" onclick="pullProfileByNip()">Tarik Data Pegawai</button>
+            <div id="profileSummaryBox" style="margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);font-size:12.5px;line-height:1.55;color:var(--text)"></div>
           </div>
 
           <div class="card">
@@ -2461,13 +2460,30 @@
       }
     }
 
+    function renderProfileSummaryBox() {
+      const box = document.getElementById('profileSummaryBox');
+      if (!box) return;
+      const nip = String(state.profile.nip || '').trim();
+      const nama = String(state.profile.nama || '').trim();
+      const jabatan = String(state.profile.jabatan || '').trim();
+      const divisi = String(state.profile.divisi || '').trim();
+      const isDefaultPlaceholder = !nama || nama === 'Pegawai Satpol PP';
+      if (isDefaultPlaceholder && !nip) {
+        box.innerHTML = '<span style="color:var(--muted)">Belum ada data pegawai ditarik. Masukkan NIP lalu ketuk <b>Tarik Data Pegawai</b>.</span>';
+        return;
+      }
+      box.innerHTML =
+        '<div style="font-size:11px;font-weight:700;letter-spacing:.4px;color:var(--muted);text-transform:uppercase;margin-bottom:4px">Profil Terdaftar (Otomatis dari Dashboard)</div>' +
+        '<div style="font-weight:800;font-size:13.5px;color:var(--navy)">' + esc(nama || 'Pegawai Satpol PP') + '</div>' +
+        '<div class="mono" style="font-size:11.5px;color:var(--muted)">NIP. ' + esc(nip || '-') + '</div>' +
+        '<div style="font-size:12px;color:var(--text);margin-top:3px">' + esc(jabatan || '-') + ' &bull; ' + esc(divisi || '-') + '</div>';
+    }
+
     function fillSettingsForms() {
       document.getElementById('cfgUrl').value = state.backend.url || '';
       document.getElementById('cfgSecret').value = state.backend.apiKey || '';
       document.getElementById('pNip').value = state.profile.nip || '';
-      document.getElementById('pNama').value = state.profile.nama || '';
-      document.getElementById('pJabatan').value = state.profile.jabatan || '';
-      document.getElementById('pDivisi').value = state.profile.divisi || '';
+      renderProfileSummaryBox();
       document.getElementById('gName').value = state.geofence.officeName || '';
       document.getElementById('gLat').value = Number(state.geofence.latitude || -0.897553).toFixed(6);
       document.getElementById('gLng').value = Number(state.geofence.longitude || 119.878073).toFixed(6);
@@ -2506,10 +2522,11 @@
       }
     }
 
-    async function pullConfigFromSheets(silent) {
-      if (!state.backend.url) { if (!silent) showToast('Isi URL Apps Script terlebih dahulu.'); return; }
+    async function pullConfigFromSheets(silent, overrideNip) {
+      if (!state.backend.url) { if (!silent) showToast('Isi URL Apps Script terlebih dahulu.'); return false; }
+      const targetNip = String(overrideNip != null ? overrideNip : (state.profile && state.profile.nip ? state.profile.nip : '')).trim();
       try {
-        const nipParam = state.profile && state.profile.nip ? '&nip=' + encodeURIComponent(state.profile.nip.trim()) : '';
+        const nipParam = targetNip ? '&nip=' + encodeURIComponent(targetNip) : '';
         const res = await getFromAppsScript('config', nipParam);
         if (res && res.ok && res.officeConfig) {
           const c = res.officeConfig;
@@ -2529,6 +2546,26 @@
           state.profile.shiftEnd = cleanShiftTime(c.workEnd, state.profile.shiftEnd || '16:00');
           state.profile.lateToleranceMinutes = Number(c.lateToleranceMinutes != null ? c.lateToleranceMinutes : state.profile.lateToleranceMinutes);
           state.profile.workDays = c.workDays || state.profile.workDays;
+          let employeeFound = Boolean(c.employeeFound);
+          if (employeeFound) {
+            state.profile.nip = String(c.employeeNip || targetNip || state.profile.nip).trim();
+            if (c.employeeNama) state.profile.nama = String(c.employeeNama).trim();
+            if (c.employeeJabatan) state.profile.jabatan = String(c.employeeJabatan).trim();
+            if (c.employeeDivisi) state.profile.divisi = String(c.employeeDivisi).trim();
+          } else if (targetNip) {
+            try {
+              const empRes = await getFromAppsScript('employees', '');
+              const list = (empRes && empRes.ok && Array.isArray(empRes.employees)) ? empRes.employees : [];
+              const match = list.find((e) => String(e.nip || '').trim() === targetNip);
+              if (match) {
+                employeeFound = true;
+                state.profile.nip = String(match.nip || targetNip).trim();
+                if (match.nama) state.profile.nama = String(match.nama).trim();
+                if (match.jabatan) state.profile.jabatan = String(match.jabatan).trim();
+                if (match.divisi) state.profile.divisi = String(match.divisi).trim();
+              }
+            } catch (_) {}
+          }
           if (gpsState.reading) {
             gpsState.distanceMeters = haversineMeters(
               gpsState.reading.latitude, gpsState.reading.longitude,
@@ -2542,11 +2579,21 @@
           if (!silent) {
             const extra = state.geofence.isOnLeave ? ' • Status: Sedang Cuti'
               : (state.geofence.allowAnyLocation ? ' • Status: Dinas Luar (Bebas Lokasi)' : '');
-            showToast('Jadwal & titik lokasi dashboard disinkronkan' + extra + '.');
+            if (targetNip && employeeFound) {
+              showToast('Data pegawai ' + state.profile.nama + ' berhasil ditarik' + extra + '.');
+            } else if (targetNip && !employeeFound) {
+              showToast('NIP tidak ditemukan di Dashboard. Jadwal & lokasi kantor disinkronkan' + extra + '.');
+            } else {
+              showToast('Jadwal & titik lokasi dashboard disinkronkan' + extra + '.');
+            }
           }
+          return employeeFound;
         }
+        if (!silent) showToast((res && res.message) || 'Respons konfigurasi tidak valid.');
+        return false;
       } catch (e) {
-        if (!silent) showToast('Gagal menarik jadwal dari Sheets.');
+        if (!silent) showToast('Gagal menarik data dari Sheets.');
+        return false;
       }
     }
 
@@ -2555,20 +2602,23 @@
       window.open(state.backend.url.trim(), '_blank');
     }
 
-    function saveProfileForm() {
-      state.profile = Object.assign({}, state.profile, {
-        nip: document.getElementById('pNip').value.trim() || '198501012010011001',
-        nama: document.getElementById('pNama').value.trim() || 'Pegawai Satpol PP',
-        jabatan: document.getElementById('pJabatan').value.trim() || 'Polisi Pamong Praja',
-        divisi: document.getElementById('pDivisi').value.trim() || 'Satpol PP Prov. Sulteng'
-      });
+    async function pullProfileByNip() {
+      const nip = document.getElementById('pNip').value.trim();
+      if (!nip) { showToast('Masukkan NIP pegawai terlebih dahulu.'); return; }
+      state.profile = Object.assign({}, state.profile, { nip: nip });
       saveState();
       renderAll();
-      if (state.backend.url) {
-        pullConfigFromSheets(true);
-        showToast('Profil tersimpan & menyinkronkan lokasi/jam tugas...');
-      } else {
-        showToast('Profil pegawai tersimpan.');
+      if (!state.backend.url) {
+        showToast('Isi URL Apps Script terlebih dahulu untuk menarik data pegawai.');
+        return;
+      }
+      const btn = document.getElementById('pullProfileBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Menarik Data...'; }
+      try {
+        await pullConfigFromSheets(false, nip);
+        await loadHistoryFromSheets(true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Tarik Data Pegawai'; }
       }
     }
 
