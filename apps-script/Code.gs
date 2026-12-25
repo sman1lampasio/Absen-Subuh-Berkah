@@ -497,8 +497,9 @@ function doPost(e) {
       const dateStr = body.date || Utilities.formatDate(now, tz, 'yyyy-MM-dd');
       const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
       const tipe = (action === 'checkout') ? 'PULANG' : 'MASUK';
+      const cleanNip = String(body.nip || '-').trim();
 
-      const config = resolveEmployeeConfig_(pegawai, pengaturan, body.nip || '', dateStr, izin);
+      const config = resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, dateStr, izin);
       if (config.isOnLeave) {
         return jsonResponse({
           ok: false,
@@ -510,63 +511,79 @@ function doPost(e) {
         return jsonResponse({ ok: false, message: geo.message, distanceMeters: geo.distance, insideRadius: false });
       }
 
-      let selfieUrl = body.selfieUrl || '';
-      if (body.selfieBase64 && body.selfieBase64.length > 20) {
-        selfieUrl = saveSelfieToDrive(body.selfieBase64, body.nip || 'PEG', dateStr, tipe);
-      }
-
-      const isDL = Boolean(config.allowAnyLocation);
-      const radiusStatus = isDL ? 'DINAS_LUAR' : 'DALAM_RADIUS';
-      const attendanceStatus = isDL
-        ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR')
-        : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes));
-      const finalNote = isDL
-        ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]'))
-        : (body.note || '');
-
-      absensi.appendRow([
-        id,
-        dateStr,
-        body.nip || '-',
-        body.nama || 'Pegawai',
-        body.jabatan || '-',
-        body.divisi || '-',
-        tipe,
-        timeStr,
-        geo.lat,
-        geo.lng,
-        geo.distance,
-        radiusStatus,
-        attendanceStatus,
-        selfieUrl,
-        finalNote,
-        now.toISOString()
-      ]);
-
-      ensurePegawaiRegistered(pegawai, body, config);
-
-      return jsonResponse({
-        ok: true,
-        message: isDL ? 'Presensi Dinas Luar berhasil dicatat ke Google Sheets' : 'Presensi pegawai berhasil dicatat ke Google Sheets',
-        record: {
-          id: id,
-          date: dateStr,
-          nip: body.nip || '-',
-          nama: body.nama || 'Pegawai',
-          jabatan: body.jabatan || '-',
-          divisi: body.divisi || '-',
-          type: tipe,
-          time: timeStr,
-          latitude: geo.lat,
-          longitude: geo.lng,
-          distanceMeters: geo.distance,
-          insideRadius: true,
-          attendanceStatus: attendanceStatus,
-          selfieUrl: selfieUrl,
-          note: finalNote,
-          createdAtIso: now.toISOString()
+      const lock = LockService.getScriptLock();
+      const gotLock = lock ? lock.tryLock(10000) : false;
+      try {
+        const dup = findExistingAttendance_(absensi, cleanNip, dateStr, tipe);
+        if (dup) {
+          const lbl = tipe === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk';
+          return jsonResponse({
+            ok: false,
+            duplicate: true,
+            message: 'Anda sudah melakukan presensi ' + lbl + ' hari ini (' + dup.time + '). Presensi hanya dapat dilakukan 1 kali per hari.'
+          });
         }
-      });
+
+        let selfieUrl = body.selfieUrl || '';
+        if (body.selfieBase64 && body.selfieBase64.length > 20) {
+          selfieUrl = saveSelfieToDrive(body.selfieBase64, cleanNip || 'PEG', dateStr, tipe);
+        }
+
+        const isDL = Boolean(config.allowAnyLocation);
+        const radiusStatus = isDL ? 'DINAS_LUAR' : 'DALAM_RADIUS';
+        const attendanceStatus = isDL
+          ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR')
+          : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes));
+        const finalNote = isDL
+          ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]'))
+          : (body.note || '');
+
+        absensi.appendRow([
+          id,
+          dateStr,
+          cleanNip,
+          body.nama || 'Pegawai',
+          body.jabatan || '-',
+          body.divisi || '-',
+          tipe,
+          timeStr,
+          geo.lat,
+          geo.lng,
+          geo.distance,
+          radiusStatus,
+          attendanceStatus,
+          selfieUrl,
+          finalNote,
+          now.toISOString()
+        ]);
+
+        ensurePegawaiRegistered(pegawai, body, config);
+
+        return jsonResponse({
+          ok: true,
+          message: isDL ? 'Presensi Dinas Luar berhasil dicatat ke Google Sheets' : 'Presensi pegawai berhasil dicatat ke Google Sheets',
+          record: {
+            id: id,
+            date: dateStr,
+            nip: cleanNip,
+            nama: body.nama || 'Pegawai',
+            jabatan: body.jabatan || '-',
+            divisi: body.divisi || '-',
+            type: tipe,
+            time: timeStr,
+            latitude: geo.lat,
+            longitude: geo.lng,
+            distanceMeters: geo.distance,
+            insideRadius: true,
+            attendanceStatus: attendanceStatus,
+            selfieUrl: selfieUrl,
+            note: finalNote,
+            createdAtIso: now.toISOString()
+          }
+        });
+      } finally {
+        if (gotLock && lock) lock.releaseLock();
+      }
     }
 
     if (action === 'save_config') {
@@ -825,8 +842,9 @@ function webSubmitAttendance(body) {
     const dateStr = body.date || Utilities.formatDate(now, tz, 'yyyy-MM-dd');
     const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
     const tipe = (body.type === 'PULANG') ? 'PULANG' : 'MASUK';
+    const cleanNip = String(body.nip || '-').trim();
 
-    const config = resolveEmployeeConfig_(pegawai, pengaturan, body.nip || '', dateStr, izin);
+    const config = resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, dateStr, izin);
     if (config.isOnLeave) {
       return {
         ok: false,
@@ -838,43 +856,82 @@ function webSubmitAttendance(body) {
       return { ok: false, message: geo.message, distanceMeters: geo.distance, insideRadius: false };
     }
 
-    let selfieUrl = body.selfieUrl || '';
-    if (body.selfieBase64 && body.selfieBase64.length > 20) {
-      selfieUrl = saveSelfieToDrive(body.selfieBase64, body.nip || 'PEG', dateStr, tipe);
-    }
-
-    const isDL = Boolean(config.allowAnyLocation);
-    const radiusStatus = isDL ? 'DINAS_LUAR' : 'DALAM_RADIUS';
-    const attendanceStatus = isDL
-      ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR')
-      : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes));
-    const finalNote = isDL
-      ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]'))
-      : (body.note || '');
-
-    absensi.appendRow([
-      id, dateStr, body.nip || '-', body.nama || 'Pegawai',
-      body.jabatan || '-', body.divisi || '-', tipe, timeStr,
-      geo.lat, geo.lng, geo.distance, radiusStatus, attendanceStatus,
-      selfieUrl, finalNote, now.toISOString()
-    ]);
-    ensurePegawaiRegistered(pegawai, body, config);
-
-    return {
-      ok: true,
-      message: isDL ? 'Presensi Dinas Luar berhasil dicatat ke Google Sheets' : 'Presensi pegawai berhasil dicatat ke Google Sheets',
-      record: {
-        id: id, date: dateStr, nip: body.nip || '-', nama: body.nama || 'Pegawai',
-        jabatan: body.jabatan || '-', divisi: body.divisi || '-', type: tipe, time: timeStr,
-        latitude: geo.lat, longitude: geo.lng,
-        distanceMeters: geo.distance, insideRadius: true,
-        attendanceStatus: attendanceStatus, selfieUrl: selfieUrl, note: finalNote,
-        createdAtIso: now.toISOString()
+    const lock = LockService.getScriptLock();
+    const gotLock = lock ? lock.tryLock(10000) : false;
+    try {
+      const dup = findExistingAttendance_(absensi, cleanNip, dateStr, tipe);
+      if (dup) {
+        const lbl = tipe === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk';
+        return {
+          ok: false,
+          duplicate: true,
+          message: 'Anda sudah melakukan presensi ' + lbl + ' hari ini (' + dup.time + '). Presensi hanya dapat dilakukan 1 kali per hari.'
+        };
       }
-    };
+
+      let selfieUrl = body.selfieUrl || '';
+      if (body.selfieBase64 && body.selfieBase64.length > 20) {
+        selfieUrl = saveSelfieToDrive(body.selfieBase64, cleanNip || 'PEG', dateStr, tipe);
+      }
+
+      const isDL = Boolean(config.allowAnyLocation);
+      const radiusStatus = isDL ? 'DINAS_LUAR' : 'DALAM_RADIUS';
+      const attendanceStatus = isDL
+        ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR')
+        : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes));
+      const finalNote = isDL
+        ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]'))
+        : (body.note || '');
+
+      absensi.appendRow([
+        id, dateStr, cleanNip, body.nama || 'Pegawai',
+        body.jabatan || '-', body.divisi || '-', tipe, timeStr,
+        geo.lat, geo.lng, geo.distance, radiusStatus, attendanceStatus,
+        selfieUrl, finalNote, now.toISOString()
+      ]);
+      ensurePegawaiRegistered(pegawai, body, config);
+
+      return {
+        ok: true,
+        message: isDL ? 'Presensi Dinas Luar berhasil dicatat ke Google Sheets' : 'Presensi pegawai berhasil dicatat ke Google Sheets',
+        record: {
+          id: id, date: dateStr, nip: cleanNip, nama: body.nama || 'Pegawai',
+          jabatan: body.jabatan || '-', divisi: body.divisi || '-', type: tipe, time: timeStr,
+          latitude: geo.lat, longitude: geo.lng,
+          distanceMeters: geo.distance, insideRadius: true,
+          attendanceStatus: attendanceStatus, selfieUrl: selfieUrl, note: finalNote,
+          createdAtIso: now.toISOString()
+        }
+      };
+    } finally {
+      if (gotLock && lock) lock.releaseLock();
+    }
   } catch (err) {
     return { ok: false, message: err.toString() };
   }
+}
+
+function findExistingAttendance_(absensiSheet, nip, dateStr, tipe) {
+  if (!absensiSheet) return null;
+  const targetNip = String(nip || '').trim();
+  const targetDate = String(dateStr || '').trim();
+  const targetType = String(tipe || '').trim().toUpperCase();
+  if (!targetNip || targetNip === '-' || !targetDate || !targetType) return null;
+  const rows = absensiSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const rDate = formatDateCell(r[1]);
+    const rNip = String(r[2] || '').trim();
+    const rType = String(r[6] || '').trim().toUpperCase();
+    if (rDate === targetDate && rNip === targetNip && rType === targetType) {
+      return {
+        id: String(r[0] || ''),
+        date: rDate,
+        time: formatTimeCell(r[7])
+      };
+    }
+  }
+  return null;
 }
 
 /* ============================================================================
@@ -2044,14 +2101,15 @@ function buildPegawaiHtml_() {
     'function loadCfg(showResult){google.script.run.withSuccessHandler(function(res){var b=G("pullBtn");if(b){b.disabled=false;b.textContent="Tarik Data Pegawai";}if(res&&res.ok&&res.officeConfig){cfg=res.officeConfig;cfg.workStart=fmtHM(cfg.workStart,"08:00");cfg.workEnd=fmtHM(cfg.workEnd,"16:00");if(cfg.employeeFound){prof.nip=String(cfg.employeeNip||prof.nip).trim();if(cfg.employeeNama)prof.nama=String(cfg.employeeNama).trim();if(cfg.employeeJabatan)prof.jabatan=String(cfg.employeeJabatan).trim();if(cfg.employeeDivisi)prof.divisi=String(cfg.employeeDivisi).trim();localStorage.setItem(KEY,JSON.stringify(prof));renderProf();}else if(showResult){msg("NIP tidak ditemukan di Dashboard. Jadwal kantor disinkronkan.");}if(showResult&&cfg.employeeFound){msg("Data pegawai "+prof.nama+" berhasil ditarik.");}G("ofc").textContent=cfg.isOnLeave?"SEDANG CUTI":(cfg.allowAnyLocation?"DINAS LUAR • BEBAS LOKASI":cfg.officeName.toUpperCase());G("shf").textContent=cfg.workStart+" – "+cfg.workEnd;G("radInfo").textContent=cfg.isOnLeave?("Periode "+cfg.assignmentStart+" s/d "+cfg.assignmentEnd+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")):(cfg.allowAnyLocation?("Dinas Luar"+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")+" • Bebas lokasi GPS"):("Radius "+cfg.radiusMeters+"m"+(cfg.isCustomLocation?" • Lokasi Khusus":"")+" • Ketuk segarkan GPS"));if(gps)calcDist();else if(cfg.isOnLeave){G("ctaBtn").disabled=true;G("ctaBtn").textContent="Sedang Cuti (Tidak Perlu Absen)";}}loadHist();}).withFailureHandler(function(){var b=G("pullBtn");if(b){b.disabled=false;b.textContent="Tarik Data Pegawai";}if(showResult)msg("Gagal menarik data pegawai.");}).webGetPegawaiConfig(API_KEY,prof.nip);}',
     'function loadHist(){google.script.run.withSuccessHandler(function(res){if(res&&res.ok){recs=res.records||[];renderHist();}}).webGetPegawaiHistory({apiKey:API_KEY,nip:prof.nip});}',
     'function localDate(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}',
-    'function renderHist(){var td=localDate(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});G("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";G("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";G("dStat").textContent=cfg.isOnLeave?"CUTI":(cfg.allowAnyLocation?"DINAS LUAR":(tIn&&tOut?"SELESAI":tIn?"BERTUGAS":"SIAP DINAS"));aType=tIn?"PULANG":"MASUK";var btn=G("ctaBtn");if(cfg.isOnLeave){btn.textContent="Sedang Cuti (Tidak Perlu Absen)";btn.disabled=true;btn.className="btn btn-nv";}else{btn.textContent=tIn?(tOut?"Presensi Ulang (Selfie & GPS)":"Check-Out Pulang (Selfie & GPS)"):"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-em":"btn-nv");if(gps)btn.disabled=!(inside||cfg.allowAnyLocation);}var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);var p=Math.min(100,Math.round(dc*100/wd));G("pct").textContent=p+"%";G("arcP").style.strokeDashoffset=String(247.1-(p/100)*247.1);G("rFoot").textContent=p+"% ("+dc+"/"+wd+" hari)";var el=G("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--mu)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=(r.attendanceStatus==="TEPAT_WAKTU"||r.attendanceStatus==="DINAS_LUAR")?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--mu)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.attendanceStatus==="DINAS_LUAR"?"Dinas Luar":(r.insideRadius?"Dalam":"Luar"))+")</div></div>";}).join("");}',
+    'function todayDone(){var td=localDate(),ti=false,to=false;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK")ti=true;if(r.date===td&&r.type==="PULANG")to=true;});return ti&&to;}',
+    'function renderHist(){var td=localDate(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});G("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";G("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";G("dStat").textContent=cfg.isOnLeave?"CUTI":(cfg.allowAnyLocation?"DINAS LUAR":(tIn&&tOut?"SELESAI":tIn?"BERTUGAS":"SIAP DINAS"));aType=tIn?"PULANG":"MASUK";var btn=G("ctaBtn");if(cfg.isOnLeave){btn.textContent="Sedang Cuti (Tidak Perlu Absen)";btn.disabled=true;btn.className="btn btn-nv";}else if(tIn&&tOut){btn.textContent="Presensi Hari Ini Selesai";btn.disabled=true;btn.className="btn btn-em";}else{btn.textContent=tIn?"Check-Out Pulang (Selfie & GPS)":"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-em":"btn-nv");if(gps)btn.disabled=!(inside||cfg.allowAnyLocation);}var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);var p=Math.min(100,Math.round(dc*100/wd));G("pct").textContent=p+"%";G("arcP").style.strokeDashoffset=String(247.1-(p/100)*247.1);G("rFoot").textContent=p+"% ("+dc+"/"+wd+" hari)";var el=G("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--mu)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=(r.attendanceStatus==="TEPAT_WAKTU"||r.attendanceStatus==="DINAS_LUAR")?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--mu)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.attendanceStatus==="DINAS_LUAR"?"Dinas Luar":(r.insideRadius?"Dalam":"Luar"))+")</div></div>";}).join("");}',
     'function hav(a,b,c,d){var R=6371000,r=Math.PI/180,dL=(c-a)*r,dN=(d-b)*r,x=Math.sin(dL/2)*Math.sin(dL/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(dN/2)*Math.sin(dN/2);return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}',
-    'function calcDist(){dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));var isDL=Boolean(cfg.allowAnyLocation);inside=isDL||(dist<=Number(cfg.radiusMeters||100));var t=cfg.isOnLeave?"Sedang Cuti (Tidak Perlu Absen)":(isDL?("Dinas Luar • Bebas Lokasi ("+Math.round(dist)+"m)"):(Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius - Dikunci")+")"));G("gpsTxt").textContent=t;G("gpsTxt").style.color=cfg.isOnLeave?"#FDE68A":(inside?"#6EE7B7":"#FCA5A5");G("tDst").textContent=Math.round(dist)+"m";G("mGps").textContent=isDL?("DINAS LUAR • Bebas Lokasi • Akurasi ±"+Math.round(gps.accuracy||0)+"m"):("GPS: "+t+" • Maks "+cfg.radiusMeters+"m • Akurasi ±"+Math.round(gps.accuracy||0)+"m");G("ctaBtn").disabled=cfg.isOnLeave||!inside;G("mSend").disabled=cfg.isOnLeave||!(inside&&photoB64);}',
+    'function calcDist(){dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));var isDL=Boolean(cfg.allowAnyLocation);inside=isDL||(dist<=Number(cfg.radiusMeters||100));var done=todayDone();var t=cfg.isOnLeave?"Sedang Cuti (Tidak Perlu Absen)":(isDL?("Dinas Luar • Bebas Lokasi ("+Math.round(dist)+"m)"):(Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius - Dikunci")+")"));G("gpsTxt").textContent=t;G("gpsTxt").style.color=cfg.isOnLeave?"#FDE68A":(inside?"#6EE7B7":"#FCA5A5");G("tDst").textContent=Math.round(dist)+"m";G("mGps").textContent=isDL?("DINAS LUAR • Bebas Lokasi • Akurasi ±"+Math.round(gps.accuracy||0)+"m"):("GPS: "+t+" • Maks "+cfg.radiusMeters+"m • Akurasi ±"+Math.round(gps.accuracy||0)+"m");G("ctaBtn").disabled=cfg.isOnLeave||done||!inside;G("mSend").disabled=cfg.isOnLeave||done||!(inside&&photoB64);}',
     'function scanGps(){if(!navigator.geolocation){G("gpsTxt").textContent="GPS tidak didukung";return;}navigator.geolocation.getCurrentPosition(function(p){gps=p.coords;calcDist();},function(){G("gpsTxt").textContent="Izin GPS ditolak / gagal";G("ctaBtn").disabled=true;},{enableHighAccuracy:true,timeout:12000});}',
-    'function openModal(){if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(!gps){msg("Tunggu sinyal GPS aktif dulu.");scanGps();return;}if(!inside&&!cfg.allowAnyLocation){msg("Di luar lokasi tugas ("+Math.round(dist)+"m, maks "+cfg.radiusMeters+"m).");return;}photoB64="";G("mImg").style.display="none";G("mPh").style.display="block";G("mSend").disabled=true;G("mNote").value="";G("mTitle").textContent=(aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk")+(cfg.allowAnyLocation?" (Dinas Luar)":"");G("selfieMod").classList.add("show");scanGps();}',
+    'function openModal(){if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi Masuk & Pulang hari ini sudah selesai (maks. 1 kali/hari).");return;}if(!gps){msg("Tunggu sinyal GPS aktif dulu.");scanGps();return;}if(!inside&&!cfg.allowAnyLocation){msg("Di luar lokasi tugas ("+Math.round(dist)+"m, maks "+cfg.radiusMeters+"m).");return;}photoB64="";G("mImg").style.display="none";G("mPh").style.display="block";G("mSend").disabled=true;G("mNote").value="";G("mTitle").textContent=(aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk")+(cfg.allowAnyLocation?" (Dinas Luar)":"");G("selfieMod").classList.add("show");scanGps();}',
     'function closeModal(){G("selfieMod").classList.remove("show");}',
-    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);G("mImg").src=photoB64;G("mImg").style.display="block";G("mPh").style.display="none";G("mSend").disabled=!(inside||cfg.allowAnyLocation);};im.src=rd.result;};rd.readAsDataURL(f);}',
-    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(!gps||(!inside&&!cfg.allowAnyLocation)){msg("Presensi hanya di lokasi tugas.");return;}var b=G("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";if(res&&res.ok){closeModal();msg(res.message||"Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");}}).withFailureHandler(function(err){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside||Boolean(cfg.allowAnyLocation),selfieBase64:photoB64,note:G("mNote").value.trim()});}',
+    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);G("mImg").src=photoB64;G("mImg").style.display="block";G("mPh").style.display="none";G("mSend").disabled=todayDone()||!(inside||cfg.allowAnyLocation);};im.src=rd.result;};rd.readAsDataURL(f);}',
+    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi hanya dapat dilakukan 1 kali per hari.");return;}if(!gps||(!inside&&!cfg.allowAnyLocation)){msg("Presensi hanya di lokasi tugas.");return;}var b=G("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";if(res&&res.ok){closeModal();msg(res.message||"Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");loadHist();}}).withFailureHandler(function(err){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside||Boolean(cfg.allowAnyLocation),selfieBase64:photoB64,note:G("mNote").value.trim()});}',
     'function msg(t){var e=G("toast");e.textContent=t;e.style.display="block";setTimeout(function(){e.style.display="none";},3800);}',
     'function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}',
     '</script></body></html>'

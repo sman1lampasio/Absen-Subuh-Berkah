@@ -1239,9 +1239,6 @@
               <span id="primaryCtaLabel">Check-In Masuk (Selfie &amp; GPS)</span>
             </button>
             <div id="geoLockNotice" style="display:none;font-size:12px;color:#991B1B;background:#FEE2E2;border:1px solid #FECACA;padding:9px 12px;border-radius:12px;line-height:1.4"></div>
-            <button id="secondaryCheckInBtn" class="btn btn-outline" style="display:none" onclick="openSelfieModal('MASUK')">
-              Check-In Tambahan / Dinas
-            </button>
 
             <div id="pendingSyncBanner" class="sync-card">
               <div class="sync-card-text">
@@ -1708,7 +1705,6 @@
     function updateGpsLockControls() {
       const cta = document.getElementById('primaryCtaBtn');
       const ctaLabel = document.getElementById('primaryCtaLabel');
-      const secBtn = document.getElementById('secondaryCheckInBtn');
       const lockNotice = document.getElementById('geoLockNotice');
       const takeBtn = document.getElementById('takePhotoBtn');
       const submitBtn = document.getElementById('submitAttendanceBtn');
@@ -1716,11 +1712,13 @@
       const isCuti = Boolean(state.geofence.isOnLeave);
       const isDinasLuar = Boolean(state.geofence.allowAnyLocation);
       const hasGps = Boolean(gpsState.reading && !gpsState.error);
-      const allowed = !isCuti && hasGps && (Boolean(gpsState.insideRadius) || isDinasLuar);
 
       const today = getTodayIso();
-      const todayIn = state.records.find((r) => r.date === today && r.type === 'MASUK');
-      const todayOut = state.records.find((r) => r.date === today && r.type === 'PULANG');
+      const myNip = String((state.profile && state.profile.nip) || '').trim();
+      const todayIn = state.records.find((r) => r.date === today && r.type === 'MASUK' && (!myNip || !r.nip || String(r.nip).trim() === myNip));
+      const todayOut = state.records.find((r) => r.date === today && r.type === 'PULANG' && (!myNip || !r.nip || String(r.nip).trim() === myNip));
+      const isDayDone = Boolean(todayIn && todayOut);
+      const allowed = !isCuti && !isDayDone && hasGps && (Boolean(gpsState.insideRadius) || isDinasLuar);
 
       if (cta && ctaLabel) {
         if (isCuti) {
@@ -1737,6 +1735,19 @@
             lockNotice.textContent = 'Anda tercatat sedang CUTI' + (period ? ' (' + period + ')' : '') +
               (state.geofence.assignmentNote ? ' • ' + state.geofence.assignmentNote : '') + '. Presensi dinonaktifkan sementara.';
           }
+        } else if (isDayDone) {
+          cta.disabled = true;
+          cta.className = 'btn btn-cta';
+          cta.style.background = '#D1FAE5';
+          cta.style.color = '#065F46';
+          ctaLabel.textContent = 'Presensi Hari Ini Selesai';
+          if (lockNotice) {
+            lockNotice.style.display = 'block';
+            lockNotice.style.background = '#ECFDF5';
+            lockNotice.style.color = '#065F46';
+            lockNotice.style.borderColor = '#A7F3D0';
+            lockNotice.textContent = 'Presensi Masuk dan Pulang hari ini sudah tercatat (maks. 1 kali per hari).';
+          }
         } else if (!hasGps) {
           cta.disabled = false;
           cta.className = 'btn btn-primary btn-cta';
@@ -1747,6 +1758,7 @@
             lockNotice.style.display = gpsState.error ? 'block' : 'none';
             lockNotice.style.background = '';
             lockNotice.style.color = '';
+            lockNotice.style.borderColor = '';
             lockNotice.textContent = gpsState.error || '';
           }
         } else if (!isDinasLuar && !gpsState.insideRadius) {
@@ -1760,6 +1772,7 @@
             lockNotice.style.display = 'block';
             lockNotice.style.background = '';
             lockNotice.style.color = '';
+            lockNotice.style.borderColor = '';
             lockNotice.textContent = 'Presensi hanya dapat dilakukan di dalam radius ' + maxR + 'm dari lokasi yang ditentukan di Dashboard Admin.';
           }
         } else {
@@ -1769,19 +1782,12 @@
           if (!todayIn) {
             cta.className = 'btn btn-primary btn-cta';
             ctaLabel.textContent = isDinasLuar ? 'Check-In Masuk (Dinas Luar)' : 'Check-In Masuk (Selfie & GPS)';
-          } else if (!todayOut) {
-            cta.className = 'btn btn-emerald btn-cta';
-            ctaLabel.textContent = isDinasLuar ? 'Check-Out Pulang (Dinas Luar)' : 'Check-Out Pulang (Selfie & GPS)';
           } else {
             cta.className = 'btn btn-emerald btn-cta';
-            ctaLabel.textContent = 'Presensi Ulang (Selfie & GPS)';
+            ctaLabel.textContent = isDinasLuar ? 'Check-Out Pulang (Dinas Luar)' : 'Check-Out Pulang (Selfie & GPS)';
           }
           if (lockNotice) lockNotice.style.display = 'none';
         }
-      }
-      if (secBtn) {
-        secBtn.disabled = !allowed;
-        secBtn.style.opacity = allowed ? '1' : '0.5';
       }
       if (takeBtn) takeBtn.disabled = !allowed;
       if (submitBtn) submitBtn.disabled = !allowed || !capturedDataUrl;
@@ -1957,22 +1963,18 @@
 
       const cta = document.getElementById('primaryCtaBtn');
       const ctaLabel = document.getElementById('primaryCtaLabel');
-      const secBtn = document.getElementById('secondaryCheckInBtn');
       if (!todayIn) {
         activeAttendanceType = 'MASUK';
         cta.className = 'btn btn-primary btn-cta';
         ctaLabel.textContent = 'Check-In Masuk (Selfie & GPS)';
-        secBtn.style.display = 'none';
       } else if (!todayOut) {
         activeAttendanceType = 'PULANG';
         cta.className = 'btn btn-emerald btn-cta';
         ctaLabel.textContent = 'Check-Out Pulang (Selfie & GPS)';
-        secBtn.style.display = 'inline-flex';
       } else {
         activeAttendanceType = 'PULANG';
-        cta.className = 'btn btn-emerald btn-cta';
-        ctaLabel.textContent = 'Presensi Ulang (Selfie & GPS)';
-        secBtn.style.display = 'none';
+        cta.className = 'btn btn-cta';
+        ctaLabel.textContent = 'Presensi Hari Ini Selesai';
       }
 
       const pending = state.records.filter((r) => !r.syncedToSheets).length;
@@ -2089,6 +2091,14 @@
         return;
       }
       activeAttendanceType = forceType || activeAttendanceType || 'MASUK';
+      const todayCheck = getTodayIso();
+      const myNipCheck = String((state.profile && state.profile.nip) || '').trim();
+      const existingToday = state.records.find((r) => r.date === todayCheck && r.type === activeAttendanceType && (!myNipCheck || !r.nip || String(r.nip).trim() === myNipCheck));
+      if (existingToday) {
+        const lbl = activeAttendanceType === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk';
+        showToast('Anda sudah melakukan presensi ' + lbl + ' hari ini. Maksimal 1 kali per hari.');
+        return;
+      }
       capturedDataUrl = '';
       document.getElementById('attendanceNote').value = '';
       document.getElementById('selfieModalTitle').textContent =
@@ -2215,6 +2225,16 @@
 
     async function submitAttendance() {
       if (state.geofence.isOnLeave) { showToast('Anda sedang berstatus CUTI. Presensi tidak diperlukan hari ini.'); return; }
+      const dupDate = getTodayIso();
+      const dupNip = String((state.profile && state.profile.nip) || '').trim();
+      const dupRec = state.records.find((r) => r.date === dupDate && r.type === activeAttendanceType && (!dupNip || !r.nip || String(r.nip).trim() === dupNip));
+      if (dupRec) {
+        const lbl = activeAttendanceType === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk';
+        showToast('Anda sudah melakukan presensi ' + lbl + ' hari ini (' + String(dupRec.time || '').slice(0, 5) + '). Hanya 1 kali per hari.');
+        closeSelfieModal();
+        renderAll();
+        return;
+      }
       if (!capturedDataUrl) { showToast('Ambil foto selfie terlebih dahulu.'); return; }
       if (!gpsState.reading) { showToast('Lokasi GPS belum tersedia. Perbarui GPS.'); return; }
 

@@ -210,6 +210,21 @@ class AttendanceRepository(
         val now = Date()
         val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
         val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(now)
+        val targetNip = profile.nip.trim()
+        val existingToday = preferencesStore.localRecords.first().firstOrNull { r ->
+            r.date == dateStr &&
+                r.type.equals(type, ignoreCase = true) &&
+                (targetNip.isBlank() || r.nip.isBlank() || r.nip.trim() == targetNip)
+        }
+        if (existingToday != null) {
+            val lbl = if (type.equals(AttendanceType.PULANG, ignoreCase = true)) "Check-Out Pulang" else "Check-In Masuk"
+            return SubmitResult(
+                record = null,
+                syncedToSheets = false,
+                accepted = false,
+                message = "Anda sudah melakukan presensi $lbl hari ini (${existingToday.time.take(5)}). Presensi hanya dapat dilakukan 1 kali per hari."
+            )
+        }
         val hhmm = timeStr.substring(0, 5)
         val computedStatus = when {
             type == AttendanceType.PULANG -> AttendanceStatus.PULANG

@@ -190,6 +190,19 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
             onComplete(false)
             return
         }
+        val today = todayIsoDate.value
+        val activeNip = employeeProfile.value.nip.trim()
+        val existing = localRecords.value.firstOrNull { r ->
+            r.date == today &&
+                r.type.equals(type, ignoreCase = true) &&
+                (activeNip.isBlank() || r.nip.isBlank() || r.nip.trim() == activeNip)
+        }
+        if (existing != null) {
+            val lbl = if (type.equals(com.example.data.model.AttendanceType.PULANG, ignoreCase = true)) "Check-Out Pulang" else "Check-In Masuk"
+            _feedbackMessage.value = "Anda sudah melakukan presensi $lbl hari ini (${existing.time.take(5)}). Hanya 1 kali per hari."
+            onComplete(false)
+            return
+        }
 
         viewModelScope.launch {
             _isSubmitting.value = true

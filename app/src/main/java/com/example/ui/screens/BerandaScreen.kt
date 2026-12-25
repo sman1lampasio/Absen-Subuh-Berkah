@@ -53,7 +53,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -1038,12 +1037,14 @@ private fun PrimaryAttendanceControls(
 ) {
     val primaryType = if (!hasCheckIn) AttendanceType.MASUK else AttendanceType.PULANG
     val isCuti = geofence.isOnLeave
+    val isDayCompleted = hasCheckIn && hasCheckOut
     val isDinasLuar = geofence.allowAnyLocation
     val hasValidGps = gpsState.reading != null && !gpsState.reading.isMocked
-    val canAttendNow = !isCuti && hasLocationPermission && hasValidGps && (gpsState.insideRadius || isDinasLuar)
+    val canAttendNow = !isCuti && !isDayCompleted && hasLocationPermission && hasValidGps && (gpsState.insideRadius || isDinasLuar)
 
     val primaryLabel = when {
         isCuti -> "Sedang Cuti (Tidak Perlu Absen)"
+        isDayCompleted -> "Presensi Hari Ini Selesai"
         !hasLocationPermission -> "Aktifkan Izin Lokasi untuk Presensi"
         gpsState.reading == null -> "Menunggu Sinyal GPS..."
         gpsState.reading.isMocked -> "Fake GPS Terdeteksi (Dikunci)"
@@ -1051,11 +1052,11 @@ private fun PrimaryAttendanceControls(
         !hasCheckIn && isDinasLuar -> "Check-In Masuk (Dinas Luar)"
         !hasCheckOut && isDinasLuar -> "Check-Out Pulang (Dinas Luar)"
         !hasCheckIn -> "Check-In Masuk (Selfie & GPS)"
-        !hasCheckOut -> "Check-Out Pulang (Selfie & GPS)"
-        else -> "Presensi Ulang (Selfie & GPS)"
+        else -> "Check-Out Pulang (Selfie & GPS)"
     }
     val primaryColor = when {
         isCuti -> AmberWarning
+        isDayCompleted -> EmeraldVerified
         !hasLocationPermission -> NavyPrimary
         !canAttendNow -> CrimsonError
         !hasCheckIn -> NavyPrimary
@@ -1066,13 +1067,13 @@ private fun PrimaryAttendanceControls(
         Button(
             onClick = {
                 when {
-                    isCuti -> Unit
+                    isCuti || isDayCompleted -> Unit
                     !hasLocationPermission -> onRequestPermission()
                     gpsState.reading == null -> onRefreshGps()
                     else -> onStartSelfieAttendance(primaryType)
                 }
             },
-            enabled = !isCuti && (!hasLocationPermission || gpsState.reading == null || canAttendNow),
+            enabled = !isCuti && !isDayCompleted && (!hasLocationPermission || gpsState.reading == null || canAttendNow),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
@@ -1081,13 +1082,22 @@ private fun PrimaryAttendanceControls(
             colors = ButtonDefaults.buttonColors(
                 containerColor = primaryColor,
                 contentColor = Color.White,
-                disabledContainerColor = if (isCuti) AmberContainer else CrimsonContainer,
-                disabledContentColor = if (isCuti) OnAmberContainer else OnCrimsonContainer
+                disabledContainerColor = when {
+                    isCuti -> AmberContainer
+                    isDayCompleted -> EmeraldContainer
+                    else -> CrimsonContainer
+                },
+                disabledContentColor = when {
+                    isCuti -> OnAmberContainer
+                    isDayCompleted -> OnEmeraldContainer
+                    else -> OnCrimsonContainer
+                }
             )
         ) {
             Icon(
                 imageVector = when {
                     isCuti -> Icons.Default.Schedule
+                    isDayCompleted -> Icons.Default.CheckCircle
                     !hasLocationPermission -> Icons.Default.MyLocation
                     !canAttendNow -> Icons.Default.Lock
                     primaryType == AttendanceType.MASUK -> Icons.Default.CameraAlt
@@ -1135,6 +1145,31 @@ private fun PrimaryAttendanceControls(
                     )
                 }
             }
+        } else if (isDayCompleted) {
+            Surface(
+                color = EmeraldContainer,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, EmeraldVerified.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = OnEmeraldContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Presensi Masuk dan Pulang hari ini sudah tercatat (maks. 1 kali per hari).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnEmeraldContainer
+                    )
+                }
+            }
         } else if (hasLocationPermission && !canAttendNow && gpsState.reading != null) {
             Surface(
                 color = CrimsonContainer,
@@ -1159,22 +1194,6 @@ private fun PrimaryAttendanceControls(
                         color = OnCrimsonContainer
                     )
                 }
-            }
-        }
-
-        if (hasCheckIn && !hasCheckOut) {
-            OutlinedButton(
-                onClick = { onStartSelfieAttendance(AttendanceType.MASUK) },
-                enabled = canAttendNow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("secondary_checkin_button"),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Check-In Tambahan / Dinas", fontWeight = FontWeight.SemiBold)
             }
         }
     }
