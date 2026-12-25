@@ -28,7 +28,8 @@ data class OfficeGeofence(
     val isOnLeave: Boolean = false,
     val deviceBound: Boolean = false,
     val deviceInfo: String = "",
-    val deviceBoundAt: String = ""
+    val deviceBoundAt: String = "",
+    val weekendHolidayEnabled: Boolean = true
 )
 
 @JsonClass(generateAdapter = true)
@@ -125,7 +126,22 @@ data class OfficeConfigDto(
     val isOnLeave: Boolean = false,
     val deviceBound: Boolean = false,
     val deviceInfo: String = "",
-    val deviceBoundAt: String = ""
+    val deviceBoundAt: String = "",
+    val isHoliday: Boolean = false,
+    val holidayName: String = "",
+    val holidayType: String = "",
+    val isWeekendHoliday: Boolean = false,
+    val weekendHolidayEnabled: Boolean = true,
+    val holidays: List<HolidayDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class HolidayDto(
+    val id: String = "",
+    val tanggal: String = "",
+    val nama: String = "",
+    val jenis: String = "NASIONAL",
+    val status: String = "AKTIF"
 )
 
 @JsonClass(generateAdapter = true)
@@ -209,6 +225,7 @@ data class CheckInResponse(
     val ok: Boolean = false,
     val message: String? = null,
     val duplicate: Boolean = false,
+    val isHoliday: Boolean = false,
     val deviceMismatch: Boolean = false,
     val boundDeviceInfo: String = "",
     val record: AttendanceRecord? = null

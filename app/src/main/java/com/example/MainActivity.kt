@@ -113,6 +113,7 @@ fun AbsenKuRoot(
     val gpsState by viewModel.homeGpsState.collectAsStateWithLifecycle()
     val liveClockText by viewModel.liveClockText.collectAsStateWithLifecycle()
     val todayIsoDate by viewModel.todayIsoDate.collectAsStateWithLifecycle()
+    val holidayStatus by viewModel.holidayStatus.collectAsStateWithLifecycle()
     val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val isRefreshingHistory by viewModel.isRefreshingHistory.collectAsStateWithLifecycle()
@@ -308,6 +309,7 @@ fun AbsenKuRoot(
                                 gpsState = gpsState,
                                 liveClockText = liveClockText,
                                 todayIsoDate = todayIsoDate,
+                                holidayStatus = holidayStatus,
                                 records = localRecords,
                                 isSyncing = isRefreshingHistory,
                                 deviceInfoText = geofence.deviceInfo.ifBlank { viewModel.deviceIdentity.deviceInfo },

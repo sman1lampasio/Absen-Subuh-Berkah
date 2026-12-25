@@ -500,6 +500,10 @@
             <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             Cuti &amp; Dinas Luar
           </button>
+          <button class="nav-item" data-tab="libur" onclick="switchTab('libur', this)">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>
+            Hari Libur
+          </button>
           <button class="nav-item" data-tab="waktu" onclick="switchTab('waktu', this)">
             <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
             Atur Waktu Absensi
@@ -553,6 +557,7 @@
               <button class="btn btn-emerald" id="hdrExportBtn" onclick="exportCsv()">Excel / CSV</button>
               <button class="btn btn-primary" id="hdrAddEmpBtn" style="display:none" onclick="openEmpModal()">+ Tambah Data Pegawai</button>
               <button class="btn btn-primary" id="hdrAddLeaveBtn" style="display:none" onclick="openLeaveModal()">+ Tambah Cuti / DL</button>
+              <button class="btn btn-primary" id="hdrAddHolidayBtn" style="display:none" onclick="openHolidayModal()">+ Tambah Hari Libur</button>
             </div>
           </div>
 
@@ -768,6 +773,64 @@
             </div>
           </div>
 
+          <!-- TAB 3B: HARI LIBUR NASIONAL & AKHIR PEKAN -->
+          <div id="tab-libur" class="panel">
+            <div class="kpi-grid">
+              <div class="kpi-card hero"><div class="kpi-top"><div class="kpi-label">Total Hari Libur</div><div class="kpi-ico gold"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div></div><div class="kpi-val" id="hkTotal">0</div><div class="kpi-sub">Terjadwal di database</div></div>
+              <div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Libur Nasional</div><div class="kpi-ico emerald"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div></div><div class="kpi-val c-emerald" id="hkNas">0</div><div class="kpi-sub">Tanggal merah nasional</div></div>
+              <div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Cuti Bersama / Lokal</div><div class="kpi-ico indigo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/></svg></div></div><div class="kpi-val c-indigo" id="hkOther">0</div><div class="kpi-sub">Cuti bersama &amp; libur daerah</div></div>
+              <div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Akhir Pekan</div><div class="kpi-ico amber"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="5"/></svg></div></div><div class="kpi-val c-amber" id="hkWeekend" style="font-size:20px">Libur</div><div class="kpi-sub">Sabtu &amp; Minggu otomatis</div></div>
+            </div>
+
+            <div class="card" style="margin-bottom:16px">
+              <div class="card-title">
+                <span>Pengaturan Hari Libur Akhir Pekan (Sabtu &amp; Minggu)</span>
+                <button class="btn btn-outline btn-sm" onclick="seedNationalHolidays()">Muat Libur Nasional 2026</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+                <div style="font-size:12.5px;color:var(--muted);max-width:560px">Saat aktif, aplikasi pegawai otomatis menampilkan <b>"Selamat Berlibur"</b> setiap hari Sabtu, Minggu, serta pada tanggal libur nasional/cuti bersama/lokal yang aktif di bawah ini.</div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <select id="cfgWeekendHoliday" style="min-width:190px">
+                    <option value="YA">Sabtu &amp; Minggu = Libur</option>
+                    <option value="TIDAK">Sabtu &amp; Minggu = Masuk</option>
+                  </select>
+                  <button class="btn btn-primary btn-sm" onclick="saveWeekendHoliday()">Simpan</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">
+                <span>Daftar Hari Libur Nasional, Cuti Bersama &amp; Lokal</span>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  <span class="badge b-navy mono" id="holCountLabel">0 hari</span>
+                  <button class="btn btn-outline btn-sm" onclick="loadHolidays()">Muat Ulang</button>
+                  <button class="btn btn-primary btn-sm" onclick="openHolidayModal()">+ Tambah Hari Libur</button>
+                </div>
+              </div>
+              <div class="search-bar">
+                <div class="search-input-wrap">
+                  <svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input type="text" id="holSearch" placeholder="Cari tanggal atau nama hari libur..." oninput="renderHolidays()">
+                </div>
+                <div class="filter-pills" id="holFilterPills">
+                  <button class="pill-btn active" onclick="setHolFilter('ALL', this)">Semua</button>
+                  <button class="pill-btn" onclick="setHolFilter('NASIONAL', this)">Nasional</button>
+                  <button class="pill-btn" onclick="setHolFilter('CUTI_BERSAMA', this)">Cuti Bersama</button>
+                  <button class="pill-btn" onclick="setHolFilter('LOKAL', this)">Lokal</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Tanggal</th><th>Nama Hari Libur</th><th>Jenis</th><th>Status</th><th style="text-align:right">Aksi</th></tr>
+                  </thead>
+                  <tbody id="holBody"><tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">Memuat data hari libur...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
           <!-- TAB 4: WAKTU ABSENSI -->
           <div id="tab-waktu" class="panel">
             <div class="card">
@@ -939,6 +1002,52 @@
     </div>
   </div>
 
+  <!-- MODAL: TAMBAH / EDIT HARI LIBUR -->
+  <div id="holidayModal" class="modal-backdrop" onclick="if(event.target===this)closeHolidayModal()">
+    <div class="modal-dialog sm">
+      <div class="modal-header">
+        <div class="modal-hdr-left">
+          <div class="modal-hdr-ico">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>
+          </div>
+          <div>
+            <h3 class="modal-title" id="holFormTitle">Tambah Hari Libur</h3>
+            <p class="modal-sub">Tampilan pegawai otomatis bertuliskan Selamat Berlibur.</p>
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeHolidayModal()" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="holId">
+        <div class="form-section">
+          <div class="grid-2">
+            <div><label class="field">Tanggal *</label><input type="date" id="holDate"></div>
+            <div>
+              <label class="field">Jenis</label>
+              <select id="holJenis">
+                <option value="NASIONAL">Libur Nasional</option>
+                <option value="CUTI_BERSAMA">Cuti Bersama</option>
+                <option value="LOKAL">Libur Lokal / Daerah</option>
+              </select>
+            </div>
+            <div style="grid-column:1/-1"><label class="field">Nama Hari Libur *</label><input type="text" id="holNama" placeholder="Contoh: Hari Raya Natal / HUT Prov. Sulteng"></div>
+            <div style="grid-column:1/-1">
+              <label class="field">Status</label>
+              <select id="holStatus">
+                <option value="AKTIF">Aktif (Selamat Berlibur)</option>
+                <option value="NONAKTIF">Nonaktif (Tetap Masuk)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeHolidayModal()">Batal</button>
+        <button type="button" class="btn btn-primary" id="holSaveBtn" onclick="saveHoliday()">Simpan Hari Libur</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: UBAH AKUN ADMIN -->
   <div id="accountModal" class="modal-backdrop" onclick="if(event.target===this)closeAccountModal()">
     <div class="modal-dialog sm">
@@ -968,7 +1077,7 @@
   </div>
 
   <script>
-    var NEUTRAL_RECORDS = [], EMPLOYEES = [], LEAVES = [], EMP_FILTER = "ALL", DEV_FILTER = "ALL", TODAY_STR = "", GLOBAL_CFG = {};
+    var NEUTRAL_RECORDS = [], EMPLOYEES = [], LEAVES = [], HOLIDAYS = [], WEEKEND_HOLIDAY = true, EMP_FILTER = "ALL", DEV_FILTER = "ALL", HOL_FILTER = "ALL", TODAY_STR = "", GLOBAL_CFG = {};
     var ADMIN_TOKEN = "", ADMIN_USER = "", NEEDS_SETUP = false;
     var REQ_API_SECRET = <?!= needsAuth ?>;
     var SESS_KEY = "b_integ_adm_token";
@@ -978,6 +1087,7 @@
       pegawai: { title: "Data Pegawai", sub: "Kelola pegawai, jadwal shift khusus, dan titik pos jaga." },
       perangkat: { title: "Perangkat & Reset", sub: "Pantau perangkat (HP) terdaftar dan reset kunci 1 NIP = 1 HP." },
       izin: { title: "Cuti & Dinas Luar", sub: "Atur izin cuti dan penugasan dinas luar bebas lokasi." },
+      libur: { title: "Hari Libur", sub: "Atur libur akhir pekan (Sabtu/Minggu), libur nasional, dan cuti bersama." },
       waktu: { title: "Atur Waktu Absensi", sub: "Konfigurasi jam masuk, jam pulang, dan toleransi kantor." },
       lokasi: { title: "Lokasi Geofence", sub: "Tentukan koordinat dan radius GPS kantor utama." }
     };
@@ -1001,7 +1111,7 @@
     });
 
     document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape") { closeEmpModal(); closeLeaveModal(); closeAccountModal(); toggleSidebar(false); }
+      if (ev.key === "Escape") { closeEmpModal(); closeLeaveModal(); closeHolidayModal(); closeAccountModal(); toggleSidebar(false); }
     });
 
     function toggleSidebar(open) {
@@ -1119,7 +1229,7 @@
     function handleSessionExpired() {
       ADMIN_TOKEN = "";
       try { sessionStorage.removeItem(SESS_KEY); } catch (e) {}
-      closeEmpModal(); closeLeaveModal(); closeAccountModal();
+      closeEmpModal(); closeLeaveModal(); closeHolidayModal(); closeAccountModal();
       showLoginScreen("Sesi login Anda telah berakhir. Silakan masuk kembali.");
     }
 
@@ -1157,6 +1267,9 @@
           populateLeaveEmpSelect();
           LEAVES = res.leaves || [];
           renderLeaves();
+          HOLIDAYS = res.holidays || [];
+          WEEKEND_HOLIDAY = (res.weekendHoliday !== false);
+          renderHolidays();
         })
         .withFailureHandler(function (err) { showLoginScreen("Error: " + err.message); })
         .webGetInitialData({ adminToken: ADMIN_TOKEN });
@@ -1201,10 +1314,12 @@
       G("hdrExportBtn").style.display = id === "laporan" ? "inline-flex" : "none";
       G("hdrAddEmpBtn").style.display = id === "pegawai" ? "inline-flex" : "none";
       G("hdrAddLeaveBtn").style.display = id === "izin" ? "inline-flex" : "none";
+      if (G("hdrAddHolidayBtn")) G("hdrAddHolidayBtn").style.display = id === "libur" ? "inline-flex" : "none";
       toggleSidebar(false);
       if (id === "pegawai") renderEmployees();
       if (id === "perangkat") renderDevices();
       if (id === "izin") { populateLeaveEmpSelect(); renderLeaves(); }
+      if (id === "libur") renderHolidays();
     }
 
     function populateLeaveEmpSelect() {
@@ -1295,6 +1410,107 @@
         })
         .withFailureHandler(function (err) { showToast("Error: " + err.message, false); })
         .webDeleteLeave({ adminToken: ADMIN_TOKEN, id: id });
+    }
+
+    function setHolFilter(f, btn) {
+      HOL_FILTER = f;
+      document.querySelectorAll("#holFilterPills .pill-btn").forEach(function (b) { b.classList.remove("active"); });
+      if (btn) btn.classList.add("active");
+      renderHolidays();
+    }
+    function openHolidayModal() { resetHolidayForm(); G("holidayModal").classList.add("open"); }
+    function closeHolidayModal() { G("holidayModal").classList.remove("open"); }
+    function resetHolidayForm() {
+      G("holId").value = ""; G("holDate").value = TODAY_STR || ""; G("holNama").value = "";
+      G("holJenis").value = "NASIONAL"; G("holStatus").value = "AKTIF";
+      G("holFormTitle").textContent = "Tambah Hari Libur";
+      G("holSaveBtn").textContent = "Simpan Hari Libur";
+    }
+    function loadHolidays() {
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (!res || !res.ok) { if (res && res.requiresAuth) return handleSessionExpired(); showToast((res && res.message) || "Gagal memuat hari libur", false); return; }
+          HOLIDAYS = res.holidays || []; WEEKEND_HOLIDAY = (res.weekendHoliday !== false); renderHolidays();
+        })
+        .withFailureHandler(function (err) { showToast("Error: " + err.message, false); })
+        .webGetHolidays({ adminToken: ADMIN_TOKEN });
+    }
+    function renderHolidays() {
+      var tot = HOLIDAYS.length, nas = 0, oth = 0;
+      HOLIDAYS.forEach(function (h) { if (h.jenis === "NASIONAL") nas++; else oth++; });
+      if (G("hkTotal")) G("hkTotal").textContent = tot;
+      if (G("hkNas")) G("hkNas").textContent = nas;
+      if (G("hkOther")) G("hkOther").textContent = oth;
+      if (G("hkWeekend")) G("hkWeekend").textContent = WEEKEND_HOLIDAY ? "Libur" : "Masuk";
+      if (G("cfgWeekendHoliday")) G("cfgWeekendHoliday").value = WEEKEND_HOLIDAY ? "YA" : "TIDAK";
+      var q = ((G("holSearch") && G("holSearch").value) || "").toLowerCase().trim();
+      var list = HOLIDAYS.filter(function (h) {
+        if (HOL_FILTER !== "ALL" && h.jenis !== HOL_FILTER) return false;
+        if (q && (h.tanggal + " " + h.nama + " " + h.jenis).toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+      if (G("holCountLabel")) G("holCountLabel").textContent = list.length + " hari";
+      var tb = G("holBody"); if (!tb) return;
+      if (!list.length) {
+        tb.innerHTML = '<tr><td colspan="5"><div class="empty-state"><div style="font-weight:700;color:var(--text)">Belum ada daftar hari libur</div><div style="font-size:12px;margin:4px 0 12px">Klik Muat Libur Nasional 2026 atau Tambah Hari Libur.</div></div></td></tr>';
+        return;
+      }
+      tb.innerHTML = list.map(function (h) {
+        var jb = h.jenis === "NASIONAL" ? '<span class="badge b-ok">NASIONAL</span>' : (h.jenis === "CUTI_BERSAMA" ? '<span class="badge b-late">CUTI BERSAMA</span>' : '<span class="badge b-navy">LOKAL</span>');
+        var st = h.status === "AKTIF" ? '<span class="badge b-ok">Aktif</span>' : '<span class="badge b-out">Nonaktif</span>';
+        var hid = esc(h.id).replace(/'/g, "&#39;");
+        var todayTag = (TODAY_STR && h.tanggal === TODAY_STR) ? ' <span class="badge b-late">Hari Ini</span>' : '';
+        return '<tr><td class="mono"><b>' + esc(h.tanggal) + '</b>' + todayTag + '</td><td><b>' + esc(h.nama) + '</b></td><td>' + jb + '</td><td>' + st + '</td><td style="text-align:right"><div style="display:inline-flex;gap:6px"><button class="btn btn-outline btn-sm" data-id="' + hid + '" onclick="editHoliday(this.getAttribute(\'data-id\'))">Edit</button><button class="btn btn-danger btn-sm" data-id="' + hid + '" onclick="removeHoliday(this.getAttribute(\'data-id\'))">Hapus</button></div></td></tr>';
+      }).join("");
+    }
+    function editHoliday(id) {
+      var h = null; for (var i = 0; i < HOLIDAYS.length; i++) { if (HOLIDAYS[i].id === id) { h = HOLIDAYS[i]; break; } }
+      if (!h) return;
+      G("holId").value = h.id; G("holDate").value = h.tanggal; G("holNama").value = h.nama;
+      G("holJenis").value = h.jenis || "NASIONAL"; G("holStatus").value = h.status || "AKTIF";
+      G("holFormTitle").textContent = "Edit Hari Libur"; G("holSaveBtn").textContent = "Perbarui Hari Libur";
+      G("holidayModal").classList.add("open");
+    }
+    function saveHoliday() {
+      var payload = { adminToken: ADMIN_TOKEN, id: G("holId").value.trim(), tanggal: G("holDate").value, nama: G("holNama").value.trim(), jenis: G("holJenis").value, status: G("holStatus").value };
+      var b = G("holSaveBtn"); b.disabled = true;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          b.disabled = false;
+          if (res && res.ok) { HOLIDAYS = res.holidays || []; WEEKEND_HOLIDAY = (res.weekendHoliday !== false); renderHolidays(); closeHolidayModal(); resetHolidayForm(); showToast(res.message, true); }
+          else { if (res && res.requiresAuth) return handleSessionExpired(); showToast((res && res.message) || "Gagal menyimpan hari libur.", false); }
+        })
+        .withFailureHandler(function (err) { b.disabled = false; showToast("Error: " + err.message, false); })
+        .webSaveHoliday(payload);
+    }
+    function removeHoliday(id) {
+      if (!confirm("Hapus hari libur ini dari daftar?")) return;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) { HOLIDAYS = res.holidays || []; renderHolidays(); showToast(res.message, true); }
+          else { if (res && res.requiresAuth) return handleSessionExpired(); showToast((res && res.message) || "Gagal menghapus hari libur.", false); }
+        })
+        .withFailureHandler(function (err) { showToast("Error: " + err.message, false); })
+        .webDeleteHoliday({ adminToken: ADMIN_TOKEN, id: id });
+    }
+    function seedNationalHolidays() {
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) { HOLIDAYS = res.holidays || []; WEEKEND_HOLIDAY = (res.weekendHoliday !== false); renderHolidays(); showToast(res.message, true); }
+          else { if (res && res.requiresAuth) return handleSessionExpired(); showToast((res && res.message) || "Gagal memuat libur nasional.", false); }
+        })
+        .withFailureHandler(function (err) { showToast("Error: " + err.message, false); })
+        .webSeedNationalHolidays({ adminToken: ADMIN_TOKEN });
+    }
+    function saveWeekendHoliday() {
+      var en = G("cfgWeekendHoliday").value === "YA";
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) { WEEKEND_HOLIDAY = Boolean(res.weekendHoliday); HOLIDAYS = res.holidays || HOLIDAYS; renderHolidays(); showToast(res.message, true); }
+          else { if (res && res.requiresAuth) return handleSessionExpired(); showToast((res && res.message) || "Gagal menyimpan pengaturan akhir pekan.", false); }
+        })
+        .withFailureHandler(function (err) { showToast("Error: " + err.message, false); })
+        .webSaveWeekendHoliday({ adminToken: ADMIN_TOKEN, enabled: en });
     }
 
     function setEmpFilter(f, btn) {

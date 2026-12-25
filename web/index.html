@@ -1614,6 +1614,34 @@
     const STORAGE_KEY = 'absenku_satpolpp_web_v1';
     const DEVICE_ID_KEY = 'b_integ_web_device_id';
     const ARC_LEN = 247.1; // 240 deg * pi/180 * 59
+    const DEFAULT_HOLIDAYS_2026 = [
+      { id: 'HOL-2026-01-01', tanggal: '2026-01-01', nama: 'Tahun Baru 2026 Masehi', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-01-16', tanggal: '2026-01-16', nama: 'Isra Mikraj Nabi Muhammad SAW', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-02-16', tanggal: '2026-02-16', nama: 'Cuti Bersama Tahun Baru Imlek 2577 Kongzili', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2026-02-17', tanggal: '2026-02-17', nama: 'Tahun Baru Imlek 2577 Kongzili', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-03-18', tanggal: '2026-03-18', nama: 'Cuti Bersama Hari Suci Nyepi', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2026-03-19', tanggal: '2026-03-19', nama: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-03-20', tanggal: '2026-03-20', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2026-03-21', tanggal: '2026-03-21', nama: 'Hari Raya Idul Fitri 1447 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-03-22', tanggal: '2026-03-22', nama: 'Hari Raya Idul Fitri 1447 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-03-23', tanggal: '2026-03-23', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2026-03-24', tanggal: '2026-03-24', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2026-04-03', tanggal: '2026-04-03', nama: 'Wafat Yesus Kristus', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-04-05', tanggal: '2026-04-05', nama: 'Kebangkitan Yesus Kristus (Paskah)', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-05-01', tanggal: '2026-05-01', nama: 'Hari Buruh Internasional', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-05-14', tanggal: '2026-05-14', nama: 'Kenaikan Yesus Kristus', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-05-15', tanggal: '2026-05-15', nama: 'Cuti Bersama Kenaikan Yesus Kristus', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2026-05-27', tanggal: '2026-05-27', nama: 'Hari Raya Idul Adha 1447 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-05-28', tanggal: '2026-05-28', nama: 'Cuti Bersama Hari Raya Idul Adha 1447 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2026-05-31', tanggal: '2026-05-31', nama: 'Hari Raya Waisak 2570 BE', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-06-01', tanggal: '2026-06-01', nama: 'Hari Lahir Pancasila', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-06-16', tanggal: '2026-06-16', nama: 'Tahun Baru Islam 1 Muharam 1448 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-08-17', tanggal: '2026-08-17', nama: 'Hari Proklamasi Kemerdekaan RI', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-08-25', tanggal: '2026-08-25', nama: 'Maulid Nabi Muhammad SAW', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2026-12-24', tanggal: '2026-12-24', nama: 'Cuti Bersama Hari Raya Natal', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2026-12-25', tanggal: '2026-12-25', nama: 'Hari Raya Natal', jenis: 'NASIONAL', status: 'AKTIF' }
+    ];
+
     const DEFAULT_STATE = {
       isLoggedIn: false,
       backend: { url: '', apiKey: '' },
@@ -1642,6 +1670,9 @@
         deviceInfo: '',
         deviceBoundAt: ''
       },
+      weekendHolidayEnabled: true,
+      holidaysSynced: false,
+      holidays: [],
       records: [],
       iosBannerDismissed: false
     };
@@ -1743,6 +1774,9 @@
           backend: Object.assign({}, DEFAULT_STATE.backend, parsed.backend || {}),
           profile: prof,
           geofence: geo,
+          weekendHolidayEnabled: parsed.weekendHolidayEnabled !== false,
+          holidaysSynced: Boolean(parsed.holidaysSynced),
+          holidays: Array.isArray(parsed.holidays) ? parsed.holidays : [],
           records: Array.isArray(parsed.records) ? parsed.records : [],
           iosBannerDismissed: Boolean(parsed.iosBannerDismissed)
         };
@@ -1896,6 +1930,11 @@
           state.profile.shiftEnd = cleanShiftTime(c.workEnd, state.profile.shiftEnd || '16:00');
           state.profile.lateToleranceMinutes = Number(c.lateToleranceMinutes != null ? c.lateToleranceMinutes : state.profile.lateToleranceMinutes);
           state.profile.workDays = c.workDays || state.profile.workDays;
+          state.weekendHolidayEnabled = c.weekendHolidayEnabled !== false;
+          if (Array.isArray(c.holidays)) {
+            state.holidays = c.holidays;
+            state.holidaysSynced = true;
+          }
           state.isLoggedIn = true;
           saveState();
           applyAuthGate();
@@ -1987,6 +2026,35 @@
     function getTodayIso() {
       const d = new Date();
       return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function resolveHolidayStatus(dateIso) {
+      const target = String(dateIso || getTodayIso()).trim().slice(0, 10);
+      const source = state.holidaysSynced ? (Array.isArray(state.holidays) ? state.holidays : []) : DEFAULT_HOLIDAYS_2026;
+      const matched = source.find((h) => h && String(h.status || 'AKTIF').toUpperCase() === 'AKTIF' && String(h.tanggal || '').trim().slice(0, 10) === target);
+      if (matched) {
+        return {
+          isHoliday: true,
+          holidayName: matched.nama || 'Hari Libur',
+          holidayType: matched.jenis || 'NASIONAL',
+          isWeekendHoliday: false
+        };
+      }
+      if (state.weekendHolidayEnabled !== false) {
+        const parts = target.split('-').map(Number);
+        if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+          const dow = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay();
+          if (dow === 0 || dow === 6) {
+            return {
+              isHoliday: true,
+              holidayName: dow === 6 ? 'Hari Libur Akhir Pekan (Sabtu)' : 'Hari Libur Akhir Pekan (Minggu)',
+              holidayType: 'AKHIR_PEKAN',
+              isWeekendHoliday: true
+            };
+          }
+        }
+      }
+      return { isHoliday: false, holidayName: '', holidayType: '', isWeekendHoliday: false };
     }
 
     function getNowTime() {
@@ -2095,19 +2163,34 @@
       const takeBtn = document.getElementById('takePhotoBtn');
       const submitBtn = document.getElementById('submitAttendanceBtn');
       const maxR = Number(state.geofence.radiusMeters || 100);
+      const today = getTodayIso();
+      const hol = resolveHolidayStatus(today);
+      const isHoliday = Boolean(hol.isHoliday);
       const isCuti = Boolean(state.geofence.isOnLeave);
       const isDinasLuar = Boolean(state.geofence.allowAnyLocation);
       const hasGps = Boolean(gpsState.reading && !gpsState.error);
 
-      const today = getTodayIso();
       const myNip = String((state.profile && state.profile.nip) || '').trim();
       const todayIn = state.records.find((r) => r.date === today && r.type === 'MASUK' && (!myNip || !r.nip || String(r.nip).trim() === myNip));
       const todayOut = state.records.find((r) => r.date === today && r.type === 'PULANG' && (!myNip || !r.nip || String(r.nip).trim() === myNip));
       const isDayDone = Boolean(todayIn && todayOut);
-      const allowed = !isCuti && !isDayDone && hasGps && (Boolean(gpsState.insideRadius) || isDinasLuar);
+      const allowed = !isHoliday && !isCuti && !isDayDone && hasGps && (Boolean(gpsState.insideRadius) || isDinasLuar);
 
       if (cta && ctaLabel) {
-        if (isCuti) {
+        if (isHoliday) {
+          cta.disabled = true;
+          cta.className = 'btn btn-cta';
+          cta.style.background = '#FEF9C3';
+          cta.style.color = '#854D0E';
+          ctaLabel.textContent = 'Selamat Berlibur (Tidak Perlu Absen)';
+          if (lockNotice) {
+            lockNotice.style.display = 'block';
+            lockNotice.style.background = '#FEF9C3';
+            lockNotice.style.color = '#854D0E';
+            lockNotice.style.borderColor = '#FDE047';
+            lockNotice.textContent = 'Selamat Berlibur! Hari ini ' + hol.holidayName + '. Presensi tidak diperlukan.';
+          }
+        } else if (isCuti) {
           const period = [state.geofence.assignmentStart, state.geofence.assignmentEnd].filter(Boolean).join(' s/d ');
           cta.disabled = true;
           cta.className = 'btn btn-cta';
@@ -2187,8 +2270,21 @@
       const iconEl = document.getElementById('slotGpsIcon');
       const modalBanner = document.getElementById('modalGpsBanner');
       const maxR = Number(state.geofence.radiusMeters || 100);
+      const hol = resolveHolidayStatus(getTodayIso());
+      const isHoliday = Boolean(hol.isHoliday);
       const isCuti = Boolean(state.geofence.isOnLeave);
       const isDinasLuar = Boolean(state.geofence.allowAnyLocation);
+
+      if (isHoliday) {
+        if (inline) inline.className = 'geo-status';
+        if (textEl) textEl.textContent = 'Selamat Berlibur • ' + hol.holidayName;
+        if (distEl) distEl.textContent = 'Libur';
+        if (badgeEl) { badgeEl.textContent = 'Libur'; badgeEl.className = 'slot-badge warn'; }
+        if (iconEl) iconEl.className = 'slot-circle warn';
+        if (modalBanner) { modalBanner.className = 'gps-banner warn'; modalBanner.textContent = 'Selamat Berlibur! Hari ini ' + hol.holidayName + '. Presensi dinonaktifkan.'; }
+        updateGpsLockControls();
+        return;
+      }
 
       if (isCuti) {
         if (inline) inline.className = 'geo-status';
@@ -2268,17 +2364,23 @@
       const shiftStartClean = cleanShiftTime(state.profile.shiftStart, '08:00');
       const shiftEndClean = cleanShiftTime(state.profile.shiftEnd, '16:00');
       document.getElementById('shiftHoursText').textContent = shiftStartClean + ' – ' + shiftEndClean;
+      const hol = resolveHolidayStatus(today);
+      const isHoliday = Boolean(hol.isHoliday);
       const isCuti = Boolean(state.geofence.isOnLeave);
       const isDinasLuar = Boolean(state.geofence.allowAnyLocation);
       const assignmentPeriod = [state.geofence.assignmentStart, state.geofence.assignmentEnd].filter(Boolean).join(' s/d ');
-      document.getElementById('officeNameHero').textContent = isCuti
-        ? 'SEDANG CUTI'
-        : isDinasLuar
-          ? 'DINAS LUAR • BEBAS LOKASI'
-          : String(state.geofence.officeName || '').toUpperCase();
+      document.getElementById('officeNameHero').textContent = isHoliday
+        ? 'SELAMAT BERLIBUR'
+        : isCuti
+          ? 'SEDANG CUTI'
+          : isDinasLuar
+            ? 'DINAS LUAR • BEBAS LOKASI'
+            : String(state.geofence.officeName || '').toUpperCase();
       const radHero = document.getElementById('officeRadiusHero');
       if (radHero) {
-        if (isCuti) {
+        if (isHoliday) {
+          radHero.textContent = hol.holidayName + ' • Presensi tidak diperlukan';
+        } else if (isCuti) {
           radHero.textContent = [assignmentPeriod, state.geofence.assignmentNote].filter(Boolean).join(' • ') || 'Izin cuti aktif • Presensi tidak diperlukan';
         } else if (isDinasLuar) {
           radHero.textContent = [assignmentPeriod, state.geofence.assignmentNote || 'Presensi diizinkan di lokasi manapun'].filter(Boolean).join(' • ');
@@ -2290,7 +2392,8 @@
       const statusText = document.getElementById('dutyStatusText');
       const statusDot = document.getElementById('dutyStatusDot');
       if (statusText && statusDot) {
-        if (isCuti) { statusText.textContent = 'CUTI'; statusDot.style.background = '#F59E0B'; }
+        if (isHoliday) { statusText.textContent = 'SELAMAT BERLIBUR'; statusDot.style.background = '#EAB308'; }
+        else if (isCuti) { statusText.textContent = 'CUTI'; statusDot.style.background = '#F59E0B'; }
         else if (isDinasLuar) { statusText.textContent = 'DINAS LUAR'; statusDot.style.background = '#10B981'; }
         else if (todayIn && todayOut) { statusText.textContent = 'SELESAI'; statusDot.style.background = '#10B981'; }
         else if (todayIn) { statusText.textContent = 'BERTUGAS'; statusDot.style.background = '#EAB308'; }
@@ -2311,7 +2414,8 @@
 
       const compEl = document.getElementById('completenessText');
       if (compEl) {
-        compEl.textContent = (todayIn && todayOut) ? 'Presensi hari ini sudah lengkap'
+        compEl.textContent = isHoliday ? ('Selamat Berlibur • ' + hol.holidayName)
+          : (todayIn && todayOut) ? 'Presensi hari ini sudah lengkap'
           : todayIn ? 'Sudah check-in • Menunggu check-out pulang'
           : 'Belum check-in hari ini';
       }
@@ -2456,6 +2560,11 @@
     }
 
     function openSelfieModal(forceType) {
+      const holCheck = resolveHolidayStatus(getTodayIso());
+      if (holCheck.isHoliday) {
+        showToast('Selamat Berlibur! Hari ini ' + holCheck.holidayName + '. Presensi tidak diperlukan.');
+        return;
+      }
       if (state.geofence.isOnLeave) {
         showToast('Anda sedang berstatus CUTI. Presensi tidak diperlukan hari ini.');
         return;
@@ -2610,8 +2719,13 @@
     }
 
     async function submitAttendance() {
-      if (state.geofence.isOnLeave) { showToast('Anda sedang berstatus CUTI. Presensi tidak diperlukan hari ini.'); return; }
       const dupDate = getTodayIso();
+      const holCheck = resolveHolidayStatus(dupDate);
+      if (holCheck.isHoliday) {
+        showToast('Selamat Berlibur! Hari ini ' + holCheck.holidayName + '. Presensi tidak diperlukan.');
+        return;
+      }
+      if (state.geofence.isOnLeave) { showToast('Anda sedang berstatus CUTI. Presensi tidak diperlukan hari ini.'); return; }
       const dupNip = String((state.profile && state.profile.nip) || '').trim();
       const dupRec = state.records.find((r) => r.date === dupDate && r.type === activeAttendanceType && (!dupNip || !r.nip || String(r.nip).trim() === dupNip));
       if (dupRec) {
@@ -2914,6 +3028,11 @@
           state.profile.shiftEnd = cleanShiftTime(c.workEnd, state.profile.shiftEnd || '16:00');
           state.profile.lateToleranceMinutes = Number(c.lateToleranceMinutes != null ? c.lateToleranceMinutes : state.profile.lateToleranceMinutes);
           state.profile.workDays = c.workDays || state.profile.workDays;
+          state.weekendHolidayEnabled = c.weekendHolidayEnabled !== false;
+          if (Array.isArray(c.holidays)) {
+            state.holidays = c.holidays;
+            state.holidaysSynced = true;
+          }
           let employeeFound = Boolean(c.employeeFound);
           if (employeeFound) {
             state.profile.nip = String(c.employeeNip || targetNip || state.profile.nip).trim();
@@ -3001,12 +3120,12 @@
     }
 
     function saveGeofenceForm() {
-      state.geofence = {
+      state.geofence = Object.assign({}, state.geofence, {
         officeName: normalizeOfficeName(document.getElementById('gName').value),
         latitude: Number(document.getElementById('gLat').value || -0.897553),
         longitude: Number(document.getElementById('gLng').value || 119.878073),
         radiusMeters: Number(document.getElementById('gRadius').value || 100)
-      };
+      });
       if (gpsState.reading) {
         gpsState.distanceMeters = haversineMeters(
           gpsState.reading.latitude, gpsState.reading.longitude,

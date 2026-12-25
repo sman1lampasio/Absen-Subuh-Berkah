@@ -8,11 +8,13 @@ import com.example.data.model.BackendConfig
 import com.example.data.model.CheckInRequest
 import com.example.data.model.DashboardResponse
 import com.example.data.model.EmployeeProfile
+import com.example.data.model.HolidayDto
 import com.example.data.model.OfficeGeofence
 import com.example.data.model.PingResponse
 import com.example.data.model.SaveOfficeConfigRequest
 import com.example.data.network.AppsScriptClient
 import com.example.util.DeviceIdentity
+import com.example.util.HolidayHelper
 import com.example.util.ImageUtils
 import com.example.util.TimeFormatUtils
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +45,8 @@ class AttendanceRepository(
     val officeGeofence: Flow<OfficeGeofence> = preferencesStore.officeGeofence
     val backendConfig: Flow<BackendConfig> = preferencesStore.backendConfig
     val localRecords: Flow<List<AttendanceRecord>> = preferencesStore.localRecords
+    val holidays: Flow<List<HolidayDto>> = preferencesStore.holidays
+    val holidaysSynced: Flow<Boolean> = preferencesStore.holidaysSynced
 
     suspend fun logout() {
         preferencesStore.logoutEmployee()
@@ -206,8 +210,13 @@ class AttendanceRepository(
                 isOnLeave = dto.isOnLeave,
                 deviceBound = dto.deviceBound,
                 deviceInfo = dto.deviceInfo,
-                deviceBoundAt = dto.deviceBoundAt
+                deviceBoundAt = dto.deviceBoundAt,
+                weekendHolidayEnabled = dto.weekendHolidayEnabled
             )
+        )
+        preferencesStore.saveHolidays(
+            holidays = dto.holidays,
+            weekendHolidayEnabled = dto.weekendHolidayEnabled
         )
         val resolvedNip = dto.employeeNip.trim().ifBlank { fallbackNip.trim().ifBlank { currentProfile.nip } }
         val resolvedNama = if (dto.employeeFound && dto.employeeNama.isNotBlank()) dto.employeeNama.trim() else currentProfile.nama
@@ -239,6 +248,22 @@ class AttendanceRepository(
         val profile = preferencesStore.employeeProfile.first()
         val geofence = preferencesStore.officeGeofence.first()
         val backend = preferencesStore.backendConfig.first()
+
+        val nowCheck = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val holStatus = HolidayHelper.resolveHolidayStatus(
+            dateIso = nowCheck,
+            syncedHolidays = preferencesStore.holidays.first(),
+            hasSyncedHolidays = preferencesStore.holidaysSynced.first(),
+            weekendHolidayEnabled = geofence.weekendHolidayEnabled
+        )
+        if (holStatus.isHoliday) {
+            return SubmitResult(
+                record = null,
+                syncedToSheets = false,
+                accepted = false,
+                message = "Selamat Berlibur! Hari ini ${holStatus.holidayName}. Presensi tidak diperlukan."
+            )
+        }
 
         if (geofence.isOnLeave) {
             val period = if (geofence.assignmentStart.isNotBlank() && geofence.assignmentEnd.isNotBlank()) {

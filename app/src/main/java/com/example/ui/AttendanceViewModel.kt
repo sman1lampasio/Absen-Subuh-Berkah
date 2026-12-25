@@ -12,6 +12,8 @@ import com.example.data.repository.AttendanceRepository
 import com.example.data.repository.DeviceMismatchException
 import com.example.util.DeviceIdentity
 import com.example.util.DeviceInfoHelper
+import com.example.util.HolidayHelper
+import com.example.util.HolidayStatus
 import com.example.util.LocationHelper
 import com.example.util.LocationReading
 import kotlinx.coroutines.delay
@@ -101,6 +103,29 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     )
     val todayIsoDate: StateFlow<String> = _todayIsoDate.asStateFlow()
+
+    val holidayStatus: StateFlow<HolidayStatus> = combine(
+        _todayIsoDate,
+        repository.holidays,
+        repository.holidaysSynced,
+        officeGeofence
+    ) { today, hols, synced, geo ->
+        HolidayHelper.resolveHolidayStatus(
+            dateIso = today,
+            syncedHolidays = hols,
+            hasSyncedHolidays = synced,
+            weekendHolidayEnabled = geo.weekendHolidayEnabled
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        HolidayHelper.resolveHolidayStatus(
+            dateIso = _todayIsoDate.value,
+            syncedHolidays = emptyList(),
+            hasSyncedHolidays = false,
+            weekendHolidayEnabled = true
+        )
+    )
 
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
@@ -231,6 +256,12 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
         }
         if (reading.isMocked) {
             _feedbackMessage.value = "Fake GPS terdeteksi. Presensi diblokir."
+            onComplete(false)
+            return
+        }
+        val hol = holidayStatus.value
+        if (hol.isHoliday) {
+            _feedbackMessage.value = "Selamat Berlibur! Hari ini ${hol.holidayName}. Presensi tidak diperlukan."
             onComplete(false)
             return
         }

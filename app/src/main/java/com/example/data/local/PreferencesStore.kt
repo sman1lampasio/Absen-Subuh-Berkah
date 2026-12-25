@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.BackendConfig
 import com.example.data.model.EmployeeProfile
+import com.example.data.model.HolidayDto
 import com.example.data.model.OfficeGeofence
 import com.example.util.TimeFormatUtils
 import com.squareup.moshi.Moshi
@@ -30,6 +31,9 @@ class PreferencesStore(private val context: Context) {
 
     private val recordListType = Types.newParameterizedType(List::class.java, AttendanceRecord::class.java)
     private val recordListAdapter = moshi.adapter<List<AttendanceRecord>>(recordListType)
+
+    private val holidayListType = Types.newParameterizedType(List::class.java, HolidayDto::class.java)
+    private val holidayListAdapter = moshi.adapter<List<HolidayDto>>(holidayListType)
 
     private object Keys {
         val EMP_NIP = stringPreferencesKey("emp_nip")
@@ -59,6 +63,10 @@ class PreferencesStore(private val context: Context) {
         val DEVICE_BOUND = booleanPreferencesKey("device_bound")
         val DEVICE_INFO = stringPreferencesKey("device_info")
         val DEVICE_BOUND_AT = stringPreferencesKey("device_bound_at")
+
+        val WEEKEND_HOLIDAY_ENABLED = booleanPreferencesKey("weekend_holiday_enabled")
+        val HOLIDAYS_SYNCED = booleanPreferencesKey("holidays_synced")
+        val HOLIDAYS_JSON = stringPreferencesKey("holidays_json")
 
         val LOCAL_RECORDS_JSON = stringPreferencesKey("local_records_json")
     }
@@ -94,8 +102,22 @@ class PreferencesStore(private val context: Context) {
             isOnLeave = prefs[Keys.IS_ON_LEAVE] ?: false,
             deviceBound = prefs[Keys.DEVICE_BOUND] ?: false,
             deviceInfo = prefs[Keys.DEVICE_INFO] ?: "",
-            deviceBoundAt = prefs[Keys.DEVICE_BOUND_AT] ?: ""
+            deviceBoundAt = prefs[Keys.DEVICE_BOUND_AT] ?: "",
+            weekendHolidayEnabled = prefs[Keys.WEEKEND_HOLIDAY_ENABLED] ?: true
         )
+    }
+
+    val holidaysSynced: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.HOLIDAYS_SYNCED] ?: false
+    }
+
+    val holidays: Flow<List<HolidayDto>> = context.dataStore.data.map { prefs ->
+        val json = prefs[Keys.HOLIDAYS_JSON]
+        if (json.isNullOrBlank()) {
+            emptyList()
+        } else {
+            runCatching { holidayListAdapter.fromJson(json) }.getOrNull().orEmpty()
+        }
     }
 
     val backendConfig: Flow<BackendConfig> = context.dataStore.data.map { prefs ->
@@ -142,6 +164,15 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.DEVICE_BOUND] = geofence.deviceBound
             prefs[Keys.DEVICE_INFO] = geofence.deviceInfo.trim()
             prefs[Keys.DEVICE_BOUND_AT] = geofence.deviceBoundAt.trim()
+            prefs[Keys.WEEKEND_HOLIDAY_ENABLED] = geofence.weekendHolidayEnabled
+        }
+    }
+
+    suspend fun saveHolidays(holidays: List<HolidayDto>, weekendHolidayEnabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.WEEKEND_HOLIDAY_ENABLED] = weekendHolidayEnabled
+            prefs[Keys.HOLIDAYS_SYNCED] = true
+            prefs[Keys.HOLIDAYS_JSON] = holidayListAdapter.toJson(holidays)
         }
     }
 

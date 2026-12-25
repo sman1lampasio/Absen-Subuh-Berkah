@@ -16,8 +16,37 @@ const SHEET_ABSENSI = 'Absensi';
 const SHEET_PEGAWAI = 'Pegawai';
 const SHEET_PENGATURAN = 'Pengaturan';
 const SHEET_IZIN = 'Izin_Cuti_DL';
+const SHEET_LIBUR = 'Hari_Libur';
 const DRIVE_FOLDER_NAME = 'AbsenKu_Selfies_SatpolPP';
 const DEFAULT_OFFICE_NAME = 'Kantor Satpol PP Prov. Sulteng';
+
+const DEFAULT_HOLIDAYS_2026_ = [
+  { tanggal: '2026-01-01', nama: 'Tahun Baru 2026 Masehi', jenis: 'NASIONAL' },
+  { tanggal: '2026-01-16', nama: 'Isra Mikraj Nabi Muhammad SAW', jenis: 'NASIONAL' },
+  { tanggal: '2026-02-16', nama: 'Cuti Bersama Tahun Baru Imlek 2577 Kongzili', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2026-02-17', nama: 'Tahun Baru Imlek 2577 Kongzili', jenis: 'NASIONAL' },
+  { tanggal: '2026-03-18', nama: 'Cuti Bersama Hari Suci Nyepi', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2026-03-19', nama: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', jenis: 'NASIONAL' },
+  { tanggal: '2026-03-20', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2026-03-21', nama: 'Hari Raya Idul Fitri 1447 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2026-03-22', nama: 'Hari Raya Idul Fitri 1447 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2026-03-23', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2026-03-24', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2026-04-03', nama: 'Wafat Yesus Kristus', jenis: 'NASIONAL' },
+  { tanggal: '2026-04-05', nama: 'Kebangkitan Yesus Kristus (Paskah)', jenis: 'NASIONAL' },
+  { tanggal: '2026-05-01', nama: 'Hari Buruh Internasional', jenis: 'NASIONAL' },
+  { tanggal: '2026-05-14', nama: 'Kenaikan Yesus Kristus', jenis: 'NASIONAL' },
+  { tanggal: '2026-05-15', nama: 'Cuti Bersama Kenaikan Yesus Kristus', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2026-05-27', nama: 'Hari Raya Idul Adha 1447 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2026-05-28', nama: 'Cuti Bersama Hari Raya Idul Adha 1447 H', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2026-05-31', nama: 'Hari Raya Waisak 2570 BE', jenis: 'NASIONAL' },
+  { tanggal: '2026-06-01', nama: 'Hari Lahir Pancasila', jenis: 'NASIONAL' },
+  { tanggal: '2026-06-16', nama: 'Tahun Baru Islam 1 Muharam 1448 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2026-08-17', nama: 'Hari Proklamasi Kemerdekaan RI', jenis: 'NASIONAL' },
+  { tanggal: '2026-08-25', nama: 'Maulid Nabi Muhammad SAW', jenis: 'NASIONAL' },
+  { tanggal: '2026-12-24', nama: 'Cuti Bersama Hari Raya Natal', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2026-12-25', nama: 'Hari Raya Natal', jenis: 'NASIONAL' }
+];
 
 function normalizeOfficeName_(val, fallback) {
   const fb = fallback || DEFAULT_OFFICE_NAME;
@@ -66,16 +95,23 @@ function getOrCreateSheets() {
     pengaturan.appendRow(['work_end', '16:00']);
     pengaturan.appendRow(['late_tolerance_minutes', '15']);
     pengaturan.appendRow(['work_days', 'Senin - Jumat']);
+    pengaturan.appendRow(['weekend_holiday', 'YA']);
     pengaturan.setFrozenRows(1);
   } else {
     const pRows = pengaturan.getDataRange().getValues();
+    let hasWeekendKey = false;
     for (let i = 1; i < pRows.length; i++) {
-      if (String(pRows[i][0]).trim() === 'office_name') {
+      const k = String(pRows[i][0]).trim();
+      if (k === 'office_name') {
         const curName = String(pRows[i][1] || '').trim();
         const fixedName = normalizeOfficeName_(curName, DEFAULT_OFFICE_NAME);
         if (fixedName !== curName) pengaturan.getRange(i + 1, 2).setValue(fixedName);
-        break;
+      } else if (k === 'weekend_holiday') {
+        hasWeekendKey = true;
       }
+    }
+    if (!hasWeekendKey) {
+      pengaturan.appendRow(['weekend_holiday', 'YA']);
     }
   }
 
@@ -86,7 +122,15 @@ function getOrCreateSheets() {
     izin.setFrozenRows(1);
   }
 
-  return { ss, absensi, pegawai, pengaturan, izin };
+  let libur = ss.getSheetByName(SHEET_LIBUR);
+  if (!libur) {
+    libur = ss.insertSheet(SHEET_LIBUR);
+    libur.appendRow(['id', 'tanggal', 'nama', 'jenis', 'status', 'created_at']);
+    libur.setFrozenRows(1);
+    seedNationalHolidays2026_(libur);
+  }
+
+  return { ss, absensi, pegawai, pengaturan, izin, libur };
 }
 
 function jsonResponse(obj) {
@@ -436,7 +480,7 @@ function doGet(e) {
     }
 
     const action = params.action;
-    const { ss, absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
+    const { ss, absensi, pegawai, pengaturan, izin, libur } = getOrCreateSheets();
 
     if (action === 'ping') {
       return jsonResponse({
@@ -477,7 +521,7 @@ function doGet(e) {
       }, false);
       if (!devCheck.ok) return jsonResponse(devCheck);
       const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-      const cfg = resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin);
+      const cfg = resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin, libur);
       return jsonResponse({
         ok: true,
         message: devCheck.bound ? 'Login berhasil. Perangkat ini kini terdaftar untuk NIP Anda.' : 'Login berhasil.',
@@ -492,7 +536,7 @@ function doGet(e) {
         if (!devCheck.ok) return jsonResponse(devCheck);
       }
       const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-      return jsonResponse({ ok: true, officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin) });
+      return jsonResponse({ ok: true, officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin, libur) });
     }
 
     if (action === 'employees') {
@@ -501,6 +545,14 @@ function doGet(e) {
 
     if (action === 'leaves') {
       return jsonResponse({ ok: true, leaves: listLeaves_(izin) });
+    }
+
+    if (action === 'holidays') {
+      return jsonResponse({
+        ok: true,
+        weekendHoliday: readWeekendHolidaySetting_(pengaturan),
+        holidays: listHolidays_(libur)
+      });
     }
 
     return jsonResponse({ ok: false, message: 'Action GET tidak dikenal: ' + action });
@@ -519,7 +571,7 @@ function doPost(e) {
     }
 
     const action = body.action || 'checkin';
-    const { absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
+    const { absensi, pegawai, pengaturan, izin, libur } = getOrCreateSheets();
 
     if (action === 'login') {
       const nip = String(body.nip || '').trim();
@@ -530,7 +582,7 @@ function doPost(e) {
       const devCheck = verifyOrBindEmployeeDevice_(pegawai, nip, devId, devInfo, body, false);
       if (!devCheck.ok) return jsonResponse(devCheck);
       const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-      const cfg = resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin);
+      const cfg = resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin, libur);
       return jsonResponse({
         ok: true,
         message: devCheck.bound ? 'Login berhasil. Perangkat ini kini terdaftar untuk NIP Anda.' : 'Login berhasil.',
@@ -547,7 +599,14 @@ function doPost(e) {
       const tipe = (action === 'checkout') ? 'PULANG' : 'MASUK';
       const cleanNip = String(body.nip || '-').trim();
 
-      const config = resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, dateStr, izin);
+      const config = resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, dateStr, izin, libur);
+      if (config.isHoliday) {
+        return jsonResponse({
+          ok: false,
+          isHoliday: true,
+          message: 'Selamat Berlibur! Hari ini ' + (config.holidayName || 'Hari Libur') + '. Presensi tidak diperlukan.'
+        });
+      }
       if (config.isOnLeave) {
         return jsonResponse({
           ok: false,
@@ -729,7 +788,7 @@ function webGetInitialData(authArg) {
         message: 'Silakan masuk ke Dashboard Admin terlebih dahulu.'
       };
     }
-    const { ss, absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
+    const { ss, absensi, pegawai, pengaturan, izin, libur } = getOrCreateSheets();
     const tz = Session.getScriptTimeZone() || 'Asia/Makassar';
     const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
     const config = readOfficeConfig(pengaturan);
@@ -737,6 +796,8 @@ function webGetInitialData(authArg) {
     const divisions = collectDivisions(absensi, pegawai);
     const employees = listEmployees_(pegawai, config);
     const leaves = listLeaves_(izin);
+    const holidays = listHolidays_(libur);
+    const weekendHoliday = readWeekendHolidaySetting_(pengaturan);
     const sessUser = getAdminSessionUser_(auth.token) || getAdminAccountInfo_().username;
 
     const payload = {
@@ -750,7 +811,9 @@ function webGetInitialData(authArg) {
       records: report.records,
       divisions: divisions,
       employees: employees,
-      leaves: leaves
+      leaves: leaves,
+      holidays: holidays,
+      weekendHoliday: weekendHoliday
     };
     return JSON.parse(JSON.stringify(payload));
   } catch (err) {
@@ -888,6 +951,83 @@ function webDeleteLeave(payload) {
   return { ok: true, message: res.message, leaves: listLeaves_(izin) };
 }
 
+function webGetHolidays(authArg) {
+  const auth = extractAuthPair_(authArg);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { libur, pengaturan } = getOrCreateSheets();
+  return {
+    ok: true,
+    weekendHoliday: readWeekendHolidaySetting_(pengaturan),
+    holidays: listHolidays_(libur)
+  };
+}
+
+function webSaveHoliday(payload) {
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { libur, pengaturan } = getOrCreateSheets();
+  const res = upsertHoliday_(libur, payload || {});
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    message: res.message,
+    weekendHoliday: readWeekendHolidaySetting_(pengaturan),
+    holidays: listHolidays_(libur)
+  };
+}
+
+function webDeleteHoliday(payload) {
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { libur, pengaturan } = getOrCreateSheets();
+  const res = deleteHoliday_(libur, payload && payload.id ? payload.id : '');
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    message: res.message,
+    weekendHoliday: readWeekendHolidaySetting_(pengaturan),
+    holidays: listHolidays_(libur)
+  };
+}
+
+function webSeedNationalHolidays(authArg) {
+  const auth = extractAuthPair_(authArg);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { libur, pengaturan } = getOrCreateSheets();
+  const added = seedNationalHolidays2026_(libur);
+  return {
+    ok: true,
+    added: added,
+    message: added > 0 ? (added + ' hari libur nasional & cuti bersama 2026 berhasil ditambahkan.') : 'Semua hari libur nasional 2026 sudah lengkap.',
+    weekendHoliday: readWeekendHolidaySetting_(pengaturan),
+    holidays: listHolidays_(libur)
+  };
+}
+
+function webSaveWeekendHoliday(payload) {
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { pengaturan, libur } = getOrCreateSheets();
+  const enabled = !(payload && (payload.enabled === false || String(payload.enabled).toUpperCase() === 'TIDAK' || String(payload.enabled).toUpperCase() === 'FALSE'));
+  saveWeekendHolidaySetting_(pengaturan, enabled);
+  return {
+    ok: true,
+    weekendHoliday: enabled,
+    holidays: listHolidays_(libur),
+    message: enabled ? 'Sabtu & Minggu diaktifkan sebagai hari libur (Selamat Berlibur).' : 'Sabtu & Minggu diatur sebagai hari kerja biasa.'
+  };
+}
+
 function webPegawaiLogin(payload) {
   const p = payload || {};
   if (!validateApiKey(p.apiKey || '')) {
@@ -898,7 +1038,7 @@ function webPegawaiLogin(payload) {
   const devInfo = String(p.deviceInfo || '').trim();
   if (!nip) return { ok: false, message: 'NIP pegawai wajib diisi.' };
   if (!devId) return { ok: false, message: 'ID perangkat tidak terdeteksi.' };
-  const { ss, pegawai, pengaturan, izin } = getOrCreateSheets();
+  const { ss, pegawai, pengaturan, izin, libur } = getOrCreateSheets();
   const devCheck = verifyOrBindEmployeeDevice_(pegawai, nip, devId, devInfo, p, false);
   if (!devCheck.ok) return devCheck;
   const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
@@ -907,7 +1047,7 @@ function webPegawaiLogin(payload) {
     requiresAuth: isApiSecretRequired(),
     spreadsheetName: ss.getName(),
     message: devCheck.bound ? 'Login berhasil. Perangkat ini kini terdaftar untuk NIP Anda.' : 'Login berhasil.',
-    officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin)
+    officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin, libur)
   };
 }
 
@@ -915,7 +1055,7 @@ function webGetPegawaiConfig(apiKey, nip, deviceId, deviceInfo) {
   if (!validateApiKey(apiKey)) {
     return { ok: false, requiresAuth: true, message: 'API Secret tidak valid.' };
   }
-  const { ss, pegawai, pengaturan, izin } = getOrCreateSheets();
+  const { ss, pegawai, pengaturan, izin, libur } = getOrCreateSheets();
   const cleanNip = String(nip || '').trim();
   if (cleanNip && deviceId) {
     const devCheck = verifyOrBindEmployeeDevice_(pegawai, cleanNip, deviceId, deviceInfo || '', {}, false);
@@ -926,7 +1066,7 @@ function webGetPegawaiConfig(apiKey, nip, deviceId, deviceInfo) {
     ok: true,
     requiresAuth: isApiSecretRequired(),
     spreadsheetName: ss.getName(),
-    officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, today, izin)
+    officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, today, izin, libur)
   };
 }
 
@@ -948,7 +1088,7 @@ function webSubmitAttendance(body) {
     if (!validateApiKey(body && body.apiKey)) {
       return { ok: false, message: 'API Secret tidak valid.' };
     }
-    const { absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
+    const { absensi, pegawai, pengaturan, izin, libur } = getOrCreateSheets();
     const id = body.id || Utilities.getUuid();
     const tz = Session.getScriptTimeZone();
     const now = new Date();
@@ -957,7 +1097,14 @@ function webSubmitAttendance(body) {
     const tipe = (body.type === 'PULANG') ? 'PULANG' : 'MASUK';
     const cleanNip = String(body.nip || '-').trim();
 
-    const config = resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, dateStr, izin);
+    const config = resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, dateStr, izin, libur);
+    if (config.isHoliday) {
+      return {
+        ok: false,
+        isHoliday: true,
+        message: 'Selamat Berlibur! Hari ini ' + (config.holidayName || 'Hari Libur') + '. Presensi tidak diperlukan.'
+      };
+    }
     if (config.isOnLeave) {
       return {
         ok: false,
@@ -1333,9 +1480,193 @@ function deleteLeave_(izinSheet, id) {
   return { ok: false, message: 'Data tidak ditemukan.' };
 }
 
-function resolveEmployeeConfig_(pegawaiSheet, pengaturanSheet, nip, dateStr, izinSheet) {
+function readWeekendHolidaySetting_(pengaturanSheet) {
+  if (!pengaturanSheet) return true;
+  const rows = pengaturanSheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === 'weekend_holiday') {
+      const v = String(rows[i][1] || '').trim().toUpperCase();
+      if (v === 'TIDAK' || v === 'FALSE' || v === '0' || v === 'NO' || v === 'OFF') return false;
+      return true;
+    }
+  }
+  return true;
+}
+
+function saveWeekendHolidaySetting_(pengaturanSheet, enabled) {
+  const val = enabled ? 'YA' : 'TIDAK';
+  const data = pengaturanSheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0] || '').trim() === 'weekend_holiday') {
+      pengaturanSheet.getRange(i + 1, 2).setValue(val);
+      return;
+    }
+  }
+  const nr = pengaturanSheet.getLastRow() + 1;
+  pengaturanSheet.getRange(nr, 1).setValue('weekend_holiday');
+  pengaturanSheet.getRange(nr, 2).setValue(val);
+}
+
+function listHolidays_(liburSheet) {
+  if (!liburSheet) return [];
+  const rows = liburSheet.getDataRange().getDisplayValues();
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const tanggal = String(r[1] || '').trim().slice(0, 10);
+    if (!tanggal) continue;
+    const rawJenis = String(r[3] || 'NASIONAL').trim().toUpperCase();
+    const jenis = (rawJenis === 'CUTI_BERSAMA' || rawJenis === 'LOKAL') ? rawJenis : 'NASIONAL';
+    const rawStatus = String(r[4] || 'AKTIF').trim().toUpperCase();
+    const status = (rawStatus === 'NONAKTIF' || rawStatus === 'TIDAK' || rawStatus === 'BATAL') ? 'NONAKTIF' : 'AKTIF';
+    out.push({
+      id: String(r[0] || ('HOL_' + i)).trim(),
+      tanggal: tanggal,
+      nama: String(r[2] || 'Hari Libur').trim(),
+      jenis: jenis,
+      status: status,
+      createdAt: String(r[5] || '').trim()
+    });
+  }
+  out.sort(function (a, b) {
+    return a.tanggal < b.tanggal ? -1 : (a.tanggal > b.tanggal ? 1 : 0);
+  });
+  return out;
+}
+
+function upsertHoliday_(liburSheet, body) {
+  const tanggal = String(body.tanggal || '').trim().slice(0, 10);
+  const nama = String(body.nama || '').trim();
+  if (tanggal.length !== 10 || !/^\d{4}-\d{2}-\d{2}/.test(tanggal)) {
+    return { ok: false, message: 'Tanggal libur harus berformat YYYY-MM-DD.' };
+  }
+  if (!nama) {
+    return { ok: false, message: 'Nama hari libur wajib diisi.' };
+  }
+  const rawJenis = String(body.jenis || 'NASIONAL').trim().toUpperCase();
+  const jenis = (rawJenis === 'CUTI_BERSAMA' || rawJenis === 'LOKAL') ? rawJenis : 'NASIONAL';
+  const rawStatus = String(body.status || 'AKTIF').trim().toUpperCase();
+  const status = (rawStatus === 'NONAKTIF' || rawStatus === 'TIDAK' || rawStatus === 'BATAL') ? 'NONAKTIF' : 'AKTIF';
+  const id = String(body.id || '').trim() || ('HOL-' + tanggal + '-' + Math.floor(Math.random() * 10000));
+
+  const rows = liburSheet.getDataRange().getDisplayValues();
+  let targetRow = -1;
+  for (let i = 1; i < rows.length; i++) {
+    const rId = String(rows[i][0] || '').trim();
+    const rDate = String(rows[i][1] || '').trim().slice(0, 10);
+    if (body.id && rId === id) { targetRow = i + 1; break; }
+    if (!body.id && rDate === tanggal && String(rows[i][2] || '').trim().toLowerCase() === nama.toLowerCase()) {
+      targetRow = i + 1;
+      break;
+    }
+  }
+  const isNew = targetRow === -1;
+  if (isNew) targetRow = liburSheet.getLastRow() + 1;
+  const createdAt = isNew ? new Date().toISOString() : String(rows[targetRow - 1][5] || new Date().toISOString());
+  liburSheet.getRange(targetRow, 2).setNumberFormat('@');
+  liburSheet.getRange(targetRow, 1, 1, 6).setValues([[id, tanggal, nama, jenis, status, createdAt]]);
+  return {
+    ok: true,
+    message: 'Hari libur "' + nama + '" (' + tanggal + ') berhasil disimpan.'
+  };
+}
+
+function deleteHoliday_(liburSheet, id) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return { ok: false, message: 'ID hari libur tidak valid.' };
+  const rows = liburSheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === cleanId) {
+      liburSheet.deleteRow(i + 1);
+      return { ok: true, message: 'Hari libur berhasil dihapus.' };
+    }
+  }
+  return { ok: false, message: 'Data hari libur tidak ditemukan.' };
+}
+
+function seedNationalHolidays2026_(liburSheet) {
+  const existing = listHolidays_(liburSheet);
+  const existingDates = {};
+  for (let i = 0; i < existing.length; i++) {
+    existingDates[existing[i].tanggal] = true;
+  }
+  let added = 0;
+  const nowIso = new Date().toISOString();
+  for (let j = 0; j < DEFAULT_HOLIDAYS_2026_.length; j++) {
+    const h = DEFAULT_HOLIDAYS_2026_[j];
+    if (existingDates[h.tanggal]) continue;
+    const nr = liburSheet.getLastRow() + 1;
+    liburSheet.getRange(nr, 2).setNumberFormat('@');
+    liburSheet.getRange(nr, 1, 1, 6).setValues([[
+      'HOL-' + h.tanggal,
+      h.tanggal,
+      h.nama,
+      h.jenis,
+      'AKTIF',
+      nowIso
+    ]]);
+    added++;
+  }
+  return added;
+}
+
+function getIsoDayOfWeek_(dateStr) {
+  const m = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return -1;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCDay();
+}
+
+function getHolidayForDate_(liburSheet, pengaturanSheet, dateStr) {
+  const target = String(dateStr || '').trim().slice(0, 10);
+  const weekendEnabled = readWeekendHolidaySetting_(pengaturanSheet);
+  const all = listHolidays_(liburSheet);
+  for (let i = 0; i < all.length; i++) {
+    const h = all[i];
+    if (h.status === 'AKTIF' && h.tanggal === target) {
+      return {
+        isHoliday: true,
+        holidayName: h.nama,
+        holidayType: h.jenis,
+        isWeekendHoliday: false,
+        weekendHolidayEnabled: weekendEnabled,
+        greeting: 'Selamat Berlibur'
+      };
+    }
+  }
+  if (weekendEnabled) {
+    const dow = getIsoDayOfWeek_(target);
+    if (dow === 0 || dow === 6) {
+      const dayLabel = dow === 6 ? 'Sabtu' : 'Minggu';
+      return {
+        isHoliday: true,
+        holidayName: 'Hari Libur Akhir Pekan (' + dayLabel + ')',
+        holidayType: 'AKHIR_PEKAN',
+        isWeekendHoliday: true,
+        weekendHolidayEnabled: true,
+        greeting: 'Selamat Berlibur'
+      };
+    }
+  }
+  return {
+    isHoliday: false,
+    holidayName: '',
+    holidayType: '',
+    isWeekendHoliday: false,
+    weekendHolidayEnabled: weekendEnabled,
+    greeting: ''
+  };
+}
+
+function resolveEmployeeConfig_(pegawaiSheet, pengaturanSheet, nip, dateStr, izinSheet, liburSheet) {
   const base = readOfficeConfig(pengaturanSheet);
   const cleanNip = String(nip || '').trim();
+  const targetDate = dateStr || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const activeLibur = liburSheet || null;
+  const hol = getHolidayForDate_(activeLibur, pengaturanSheet, targetDate);
+  const activeHolidays = listHolidays_(activeLibur).filter(function (h) { return h.status === 'AKTIF'; }).map(function (h) {
+    return { id: h.id, tanggal: h.tanggal, nama: h.nama, jenis: h.jenis, status: h.status };
+  });
   let result = Object.assign({}, base, {
     isCustomLocation: false,
     isCustomShift: false,
@@ -1352,7 +1683,13 @@ function resolveEmployeeConfig_(pegawaiSheet, pengaturanSheet, nip, dateStr, izi
     isOnLeave: false,
     deviceBound: false,
     deviceInfo: '',
-    deviceBoundAt: ''
+    deviceBoundAt: '',
+    isHoliday: Boolean(hol.isHoliday),
+    holidayName: String(hol.holidayName || ''),
+    holidayType: String(hol.holidayType || ''),
+    isWeekendHoliday: Boolean(hol.isWeekendHoliday),
+    weekendHolidayEnabled: Boolean(hol.weekendHolidayEnabled),
+    holidays: activeHolidays
   });
   if (cleanNip) {
     const emps = listEmployees_(pegawaiSheet, base);
@@ -1380,7 +1717,6 @@ function resolveEmployeeConfig_(pegawaiSheet, pengaturanSheet, nip, dateStr, izi
         break;
       }
     }
-    const targetDate = dateStr || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
     const leave = getActiveLeaveForDate_(izinSheet, cleanNip, targetDate);
     if (leave) {
       result.assignmentType = leave.jenis;
@@ -2043,6 +2379,7 @@ function buildAdminHtml_() {
     '<button class="nav-item" data-tab="pegawai" onclick="switchTab(\'pegawai\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Data Pegawai</button>',
     '<button class="nav-item" data-tab="perangkat" onclick="switchTab(\'perangkat\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>Perangkat &amp; Reset</button>',
     '<button class="nav-item" data-tab="izin" onclick="switchTab(\'izin\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Cuti &amp; Dinas Luar</button>',
+    '<button class="nav-item" data-tab="libur" onclick="switchTab(\'libur\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>Hari Libur</button>',
     '<button class="nav-item" data-tab="waktu" onclick="switchTab(\'waktu\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>Atur Waktu Absensi</button>',
     '<button class="nav-item" data-tab="lokasi" onclick="switchTab(\'lokasi\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Lokasi Geofence</button>',
     '<div class="nav-divider"></div>',
@@ -2067,6 +2404,7 @@ function buildAdminHtml_() {
     '<button class="btn btn-emerald" id="hdrExportBtn" onclick="exportCsv()"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Excel / CSV</button>',
     '<button class="btn btn-primary" id="hdrAddEmpBtn" style="display:none" onclick="openEmpModal()"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Tambah Data Pegawai</button>',
     '<button class="btn btn-primary" id="hdrAddLeaveBtn" style="display:none" onclick="openLeaveModal()"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Tambah Cuti / DL</button>',
+    '<button class="btn btn-primary" id="hdrAddHolidayBtn" style="display:none" onclick="openHolidayModal()"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Tambah Hari Libur</button>',
     '</div></div>',
     '<div id="toast" class="toast no-print"></div>',
     /* TAB 1: DASHBOARD & LAPORAN */
@@ -2125,6 +2463,20 @@ function buildAdminHtml_() {
     '<div class="search-bar"><div class="search-input-wrap"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="lvSearch" placeholder="Cari nama, NIP, atau keterangan..." oninput="renderLeaves()"></div>',
     '<select id="lvFilterJenis" style="max-width:190px;background:var(--surface)" onchange="renderLeaves()"><option value="ALL">Semua Jenis</option><option value="DINAS_LUAR">Dinas Luar</option><option value="CUTI">Cuti</option></select></div>',
     '<div class="table-wrap"><table><thead><tr><th>Pegawai</th><th>Jenis</th><th>Periode</th><th>Keterangan</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead><tbody id="lvBody"><tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted)">Memuat data cuti &amp; dinas luar...</td></tr></tbody></table></div></div></div>',
+    /* TAB 3B: HARI LIBUR NASIONAL & AKHIR PEKAN */
+    '<div id="tab-libur" class="panel">',
+    '<div class="kpi-grid">',
+    '<div class="kpi-card hero"><div class="kpi-top"><div class="kpi-label">Total Hari Libur</div><div class="kpi-ico gold"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div></div><div class="kpi-val" id="hkTotal">0</div><div class="kpi-sub">Terjadwal di database</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Libur Nasional</div><div class="kpi-ico emerald"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div></div><div class="kpi-val c-emerald" id="hkNas">0</div><div class="kpi-sub">Tanggal merah nasional</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Cuti Bersama / Lokal</div><div class="kpi-ico indigo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/></svg></div></div><div class="kpi-val c-indigo" id="hkOther">0</div><div class="kpi-sub">Cuti bersama &amp; libur daerah</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Akhir Pekan</div><div class="kpi-ico amber"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="5"/></svg></div></div><div class="kpi-val c-amber" id="hkWeekend" style="font-size:20px">Libur</div><div class="kpi-sub">Sabtu &amp; Minggu otomatis</div></div>',
+    '</div>',
+    '<div class="card" style="margin-bottom:16px"><div class="card-title"><span>Pengaturan Hari Libur Akhir Pekan (Sabtu &amp; Minggu)</span><button class="btn btn-outline btn-sm" onclick="seedNationalHolidays()">Muat Libur Nasional 2026</button></div>',
+    '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px"><div style="font-size:12.5px;color:var(--muted);max-width:560px">Saat aktif, aplikasi pegawai otomatis menampilkan <b>"Selamat Berlibur"</b> setiap hari Sabtu, Minggu, serta pada tanggal libur nasional/cuti bersama/lokal yang aktif di bawah ini.</div><div style="display:flex;align-items:center;gap:8px"><select id="cfgWeekendHoliday" style="min-width:190px"><option value="YA">Sabtu &amp; Minggu = Libur</option><option value="TIDAK">Sabtu &amp; Minggu = Masuk</option></select><button class="btn btn-primary btn-sm" onclick="saveWeekendHoliday()">Simpan</button></div></div></div>',
+    '<div class="card"><div class="card-title"><span>Daftar Hari Libur Nasional, Cuti Bersama &amp; Lokal</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge b-navy mono" id="holCountLabel">0 hari</span><button class="btn btn-outline btn-sm" onclick="loadHolidays()">Muat Ulang</button><button class="btn btn-primary btn-sm" onclick="openHolidayModal()">+ Tambah Hari Libur</button></div></div>',
+    '<div class="search-bar"><div class="search-input-wrap"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="holSearch" placeholder="Cari tanggal atau nama hari libur..." oninput="renderHolidays()"></div>',
+    '<div class="filter-pills" id="holFilterPills"><button class="pill-btn active" onclick="setHolFilter(\'ALL\',this)">Semua</button><button class="pill-btn" onclick="setHolFilter(\'NASIONAL\',this)">Nasional</button><button class="pill-btn" onclick="setHolFilter(\'CUTI_BERSAMA\',this)">Cuti Bersama</button><button class="pill-btn" onclick="setHolFilter(\'LOKAL\',this)">Lokal</button></div></div>',
+    '<div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Nama Hari Libur</th><th>Jenis</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead><tbody id="holBody"><tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">Memuat data hari libur...</td></tr></tbody></table></div></div></div>',
     /* TAB 4: WAKTU ABSENSI */
     '<div id="tab-waktu" class="panel"><div class="card"><div class="card-title"><span>Pengaturan Jam Kerja &amp; Toleransi Keterlambatan (Default Kantor)</span></div>',
     '<p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Jadwal ini berlaku otomatis bagi seluruh pegawai kecuali pegawai yang memiliki jam shift khusus di menu Data Pegawai.</p>',
@@ -2185,6 +2537,18 @@ function buildAdminHtml_() {
     '</div></div></div>',
     '<div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeLeaveModal()">Batal</button><button type="button" class="btn btn-primary" id="lvSaveBtn" onclick="saveLeave()">Simpan Cuti / Dinas Luar</button></div>',
     '</div></div>',
+    /* MODAL: TAMBAH / EDIT HARI LIBUR */
+    '<div id="holidayModal" class="modal-backdrop" onclick="if(event.target===this)closeHolidayModal()"><div class="modal-dialog sm">',
+    '<div class="modal-header"><div class="modal-hdr-left"><div class="modal-hdr-ico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg></div><div><h3 class="modal-title" id="holFormTitle">Tambah Hari Libur</h3><p class="modal-sub">Tampilan pegawai otomatis bertuliskan Selamat Berlibur.</p></div></div><button class="modal-close" onclick="closeHolidayModal()" aria-label="Tutup">&times;</button></div>',
+    '<div class="modal-body"><input type="hidden" id="holId">',
+    '<div class="form-section"><div class="grid-2">',
+    '<div><label class="field">Tanggal *</label><input type="date" id="holDate"></div>',
+    '<div><label class="field">Jenis</label><select id="holJenis"><option value="NASIONAL">Libur Nasional</option><option value="CUTI_BERSAMA">Cuti Bersama</option><option value="LOKAL">Libur Lokal / Daerah</option></select></div>',
+    '<div style="grid-column:1/-1"><label class="field">Nama Hari Libur *</label><input type="text" id="holNama" placeholder="Contoh: Hari Raya Natal / HUT Prov. Sulteng"></div>',
+    '<div style="grid-column:1/-1"><label class="field">Status</label><select id="holStatus"><option value="AKTIF">Aktif (Selamat Berlibur)</option><option value="NONAKTIF">Nonaktif (Tetap Masuk)</option></select></div>',
+    '</div></div></div>',
+    '<div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeHolidayModal()">Batal</button><button type="button" class="btn btn-primary" id="holSaveBtn" onclick="saveHoliday()">Simpan Hari Libur</button></div>',
+    '</div></div>',
     /* MODAL: UBAH AKUN ADMIN */
     '<div id="accountModal" class="modal-backdrop" onclick="if(event.target===this)closeAccountModal()"><div class="modal-dialog sm">',
     '<div class="modal-header"><div class="modal-hdr-left"><div class="modal-hdr-ico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div><div><h3 class="modal-title">Ubah Akun Admin</h3><p class="modal-sub">Perbarui username atau password login.</p></div></div><button class="modal-close" onclick="closeAccountModal()" aria-label="Tutup">&times;</button></div>',
@@ -2195,10 +2559,10 @@ function buildAdminHtml_() {
     '<div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeAccountModal()">Tutup</button><button type="button" class="btn btn-primary" onclick="submitChangePassword()">Simpan Perubahan</button></div>',
     '</div></div>',
     '<script>',
-    'var NEUTRAL_RECORDS=[],EMPLOYEES=[],LEAVES=[],EMP_FILTER="ALL",DEV_FILTER="ALL",TODAY_STR="",GLOBAL_CFG={},ADMIN_TOKEN="",ADMIN_USER="",NEEDS_SETUP=' + (needsSetup ? 'true' : 'false') + ',REQ_API_SECRET=' + (reqApiSecret ? 'true' : 'false') + ',SESS_KEY="b_integ_adm_token",G=function(i){return document.getElementById(i)};',
-    'var PAGE_META={laporan:{title:"Overview Presensi",sub:"Pantau kehadiran, tren harian, dan cetak laporan pegawai."},pegawai:{title:"Data Pegawai",sub:"Kelola pegawai, jadwal shift khusus, dan titik pos jaga."},perangkat:{title:"Perangkat & Reset",sub:"Pantau perangkat (HP) terdaftar dan reset kunci 1 NIP = 1 HP."},izin:{title:"Cuti & Dinas Luar",sub:"Atur izin cuti dan penugasan dinas luar bebas lokasi."},waktu:{title:"Atur Waktu Absensi",sub:"Konfigurasi jam masuk, jam pulang, dan toleransi kantor."},lokasi:{title:"Lokasi Geofence",sub:"Tentukan koordinat dan radius GPS kantor utama."}};',
+    'var NEUTRAL_RECORDS=[],EMPLOYEES=[],LEAVES=[],HOLIDAYS=[],WEEKEND_HOLIDAY=true,EMP_FILTER="ALL",DEV_FILTER="ALL",HOL_FILTER="ALL",TODAY_STR="",GLOBAL_CFG={},ADMIN_TOKEN="",ADMIN_USER="",NEEDS_SETUP=' + (needsSetup ? 'true' : 'false') + ',REQ_API_SECRET=' + (reqApiSecret ? 'true' : 'false') + ',SESS_KEY="b_integ_adm_token",G=function(i){return document.getElementById(i)};',
+    'var PAGE_META={laporan:{title:"Overview Presensi",sub:"Pantau kehadiran, tren harian, dan cetak laporan pegawai."},pegawai:{title:"Data Pegawai",sub:"Kelola pegawai, jadwal shift khusus, dan titik pos jaga."},perangkat:{title:"Perangkat & Reset",sub:"Pantau perangkat (HP) terdaftar dan reset kunci 1 NIP = 1 HP."},izin:{title:"Cuti & Dinas Luar",sub:"Atur izin cuti dan penugasan dinas luar bebas lokasi."},libur:{title:"Hari Libur",sub:"Atur libur akhir pekan (Sabtu/Minggu), libur nasional, dan cuti bersama."},waktu:{title:"Atur Waktu Absensi",sub:"Konfigurasi jam masuk, jam pulang, dan toleransi kantor."},lokasi:{title:"Lokasi Geofence",sub:"Tentukan koordinat dan radius GPS kantor utama."}};',
     'window.addEventListener("DOMContentLoaded",function(){try{ADMIN_TOKEN=sessionStorage.getItem(SESS_KEY)||"";}catch(e){}updateLoginModeUi();if(ADMIN_TOKEN){initPortal(true);}else{showLoginScreen("");}});',
-    'document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){closeEmpModal();closeLeaveModal();closeAccountModal();toggleSidebar(false);}});',
+    'document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){closeEmpModal();closeLeaveModal();closeHolidayModal();closeAccountModal();toggleSidebar(false);}});',
     'function toggleSidebar(open){G("sidebar").classList.toggle("open",!!open);G("sidebarScrim").classList.toggle("open",!!open);}',
     'function togglePw(id,btn){var el=G(id);if(el.type==="password"){el.type="text";btn.textContent="Tutup";}else{el.type="password";btn.textContent="Lihat";}}',
     'function setAdminName(name){ADMIN_USER=name||"admin";G("adminUserBadge").textContent=ADMIN_USER;G("sideAvatar").textContent=(ADMIN_USER.charAt(0)||"A").toUpperCase();}',
@@ -2209,12 +2573,12 @@ function buildAdminHtml_() {
     'function openAccountModal(){toggleSidebar(false);G("accErr").style.display="none";G("accOldPass").value="";G("accNewUser").value=ADMIN_USER||"admin";G("accNewPass").value="";G("accountModal").classList.add("open");}',
     'function closeAccountModal(){G("accountModal").classList.remove("open");}',
     'function submitChangePassword(){var eb=G("accErr");eb.style.display="none";google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){eb.textContent=(res&&res.message)||"Gagal memperbarui akun.";eb.style.display="block";if(res&&res.requiresAuth)handleSessionExpired();return;}ADMIN_TOKEN=res.token;setAdminName(res.username);try{sessionStorage.setItem(SESS_KEY,ADMIN_TOKEN);}catch(e){}closeAccountModal();showToast(res.message,true);}).withFailureHandler(function(err){eb.textContent="Error: "+err.message;eb.style.display="block";}).webChangeAdminPassword({adminToken:ADMIN_TOKEN,oldPassword:G("accOldPass").value,newUsername:G("accNewUser").value.trim(),newPassword:G("accNewPass").value});}',
-    'function handleSessionExpired(){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}closeEmpModal();closeLeaveModal();closeAccountModal();showLoginScreen("Sesi login Anda telah berakhir. Silakan masuk kembali.");}',
-    'function initPortal(silentFail){google.script.run.withSuccessHandler(function(res){if(!res){showLoginScreen(silentFail?"":"Gagal membaca respons dashboard dari server. Coba refresh atau Deploy versi baru di Apps Script.");return;}if(!res.ok){if(res.needsSetup)NEEDS_SETUP=true;if(res.requiresAuth){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}}showLoginScreen(silentFail?"":(res.message||"Silakan login kembali."));return;}G("loginPass").value="";G("loginScreen").style.display="none";G("appShell").style.display="block";setAdminName(res.adminUsername||ADMIN_USER||"admin");TODAY_STR=res.today||"";G("ssName").textContent="Halo "+ADMIN_USER+", database: "+res.spreadsheetName;G("fStart").value=res.today;G("fEnd").value=res.today;G("lvStart").value=res.today;G("lvEnd").value=res.today;GLOBAL_CFG=res.config||{};applyConfigToUi(res.config);populateDivisions(res.divisions||[]);renderReport(res.summary,res.records);EMPLOYEES=res.employees||[];renderEmployees();renderDevices();populateLeaveEmpSelect();LEAVES=res.leaves||[];renderLeaves();}).withFailureHandler(function(err){showLoginScreen("Error: "+err.message);}).webGetInitialData({adminToken:ADMIN_TOKEN});}',
+    'function handleSessionExpired(){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}closeEmpModal();closeLeaveModal();closeHolidayModal();closeAccountModal();showLoginScreen("Sesi login Anda telah berakhir. Silakan masuk kembali.");}',
+    'function initPortal(silentFail){google.script.run.withSuccessHandler(function(res){if(!res){showLoginScreen(silentFail?"":"Gagal membaca respons dashboard dari server. Coba refresh atau Deploy versi baru di Apps Script.");return;}if(!res.ok){if(res.needsSetup)NEEDS_SETUP=true;if(res.requiresAuth){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}}showLoginScreen(silentFail?"":(res.message||"Silakan login kembali."));return;}G("loginPass").value="";G("loginScreen").style.display="none";G("appShell").style.display="block";setAdminName(res.adminUsername||ADMIN_USER||"admin");TODAY_STR=res.today||"";G("ssName").textContent="Halo "+ADMIN_USER+", database: "+res.spreadsheetName;G("fStart").value=res.today;G("fEnd").value=res.today;G("lvStart").value=res.today;G("lvEnd").value=res.today;GLOBAL_CFG=res.config||{};applyConfigToUi(res.config);populateDivisions(res.divisions||[]);renderReport(res.summary,res.records);EMPLOYEES=res.employees||[];renderEmployees();renderDevices();populateLeaveEmpSelect();LEAVES=res.leaves||[];renderLeaves();HOLIDAYS=res.holidays||[];WEEKEND_HOLIDAY=(res.weekendHoliday!==false);renderHolidays();}).withFailureHandler(function(err){showLoginScreen("Error: "+err.message);}).webGetInitialData({adminToken:ADMIN_TOKEN});}',
     'function fmtHM(v,fb){var m=String(v||"").match(/\\b(\\d{1,2})[:.](\\d{2})\\b/);if(!m)return fb;return String(Number(m[1])).padStart(2,"0")+":"+m[2];}',
     'function applyConfigToUi(cfg){if(!cfg)return;GLOBAL_CFG=cfg;var ws=fmtHM(cfg.workStart,"08:00"),we=fmtHM(cfg.workEnd,"16:00");G("officeBadge").textContent=cfg.officeName+" ("+ws+" – "+we+")";G("cfgWorkStart").value=ws;G("cfgWorkEnd").value=we;G("cfgTolerance").value=cfg.lateToleranceMinutes!=null?cfg.lateToleranceMinutes:15;G("cfgWorkDays").value=cfg.workDays||"Senin - Jumat";G("cfgOfficeName").value=cfg.officeName||"Kantor Satpol PP Prov. Sulteng";G("cfgRadius").value=cfg.radiusMeters||100;G("cfgLat").value=cfg.latitude||-0.897553;G("cfgLng").value=cfg.longitude||119.878073;}',
     'function populateDivisions(divs){var sel=G("fDiv");sel.innerHTML="<option value=\\"ALL\\">Semua Unit</option>";divs.forEach(function(d){var opt=document.createElement("option");opt.value=d;opt.textContent=d;sel.appendChild(opt);});}',
-    'function switchTab(id,btn){document.querySelectorAll(".panel").forEach(function(p){p.classList.remove("active");});document.querySelectorAll(".nav-item[data-tab]").forEach(function(b){b.classList.remove("active");});G("tab-"+id).classList.add("active");if(btn)btn.classList.add("active");var meta=PAGE_META[id];if(meta){G("pageTitle").textContent=meta.title;G("ssName").textContent=meta.sub;}G("hdrExportBtn").style.display=id==="laporan"?"inline-flex":"none";G("hdrAddEmpBtn").style.display=id==="pegawai"?"inline-flex":"none";G("hdrAddLeaveBtn").style.display=id==="izin"?"inline-flex":"none";toggleSidebar(false);if(id==="pegawai")renderEmployees();if(id==="perangkat")renderDevices();if(id==="izin"){populateLeaveEmpSelect();renderLeaves();}}',
+    'function switchTab(id,btn){document.querySelectorAll(".panel").forEach(function(p){p.classList.remove("active");});document.querySelectorAll(".nav-item[data-tab]").forEach(function(b){b.classList.remove("active");});G("tab-"+id).classList.add("active");if(btn)btn.classList.add("active");var meta=PAGE_META[id];if(meta){G("pageTitle").textContent=meta.title;G("ssName").textContent=meta.sub;}G("hdrExportBtn").style.display=id==="laporan"?"inline-flex":"none";G("hdrAddEmpBtn").style.display=id==="pegawai"?"inline-flex":"none";G("hdrAddLeaveBtn").style.display=id==="izin"?"inline-flex":"none";if(G("hdrAddHolidayBtn"))G("hdrAddHolidayBtn").style.display=id==="libur"?"inline-flex":"none";toggleSidebar(false);if(id==="pegawai")renderEmployees();if(id==="perangkat")renderDevices();if(id==="izin"){populateLeaveEmpSelect();renderLeaves();}if(id==="libur")renderHolidays();}',
     /* CUTI & DINAS LUAR */
     'function populateLeaveEmpSelect(){var sel=G("lvEmpSel");if(!sel)return;sel.innerHTML="<option value=\\"\\">-- Pilih atau isi NIP manual --</option>"+EMPLOYEES.map(function(e){return "<option value=\\""+esc(e.nip)+"\\">"+esc(e.nama)+" ("+esc(e.nip)+")</option>";}).join("");}',
     'function onSelectLeaveEmp(){var nip=G("lvEmpSel").value;if(!nip)return;for(var i=0;i<EMPLOYEES.length;i++){if(EMPLOYEES[i].nip===nip){G("lvNip").value=EMPLOYEES[i].nip;G("lvNama").value=EMPLOYEES[i].nama;break;}}}',
@@ -2226,6 +2590,18 @@ function buildAdminHtml_() {
     'function resetLeaveForm(){G("lvId").value="";G("lvEmpSel").value="";G("lvNip").value="";G("lvNama").value="";G("lvJenis").value="DINAS_LUAR";G("lvStart").value=TODAY_STR;G("lvEnd").value=TODAY_STR;G("lvKet").value="";G("lvStatus").value="AKTIF";G("lvFormTitle").textContent="Tambah Cuti / Dinas Luar";G("lvEditBadge").style.display="none";G("lvSaveBtn").textContent="Simpan Cuti / Dinas Luar";}',
     'function saveLeave(){var payload={adminToken:ADMIN_TOKEN,id:G("lvId").value.trim(),nip:G("lvNip").value.trim(),nama:G("lvNama").value.trim(),jenis:G("lvJenis").value,mulai:G("lvStart").value,selesai:G("lvEnd").value,keterangan:G("lvKet").value.trim(),status:G("lvStatus").value};var b=G("lvSaveBtn");b.disabled=true;google.script.run.withSuccessHandler(function(res){b.disabled=false;if(res&&res.ok){LEAVES=res.leaves||[];renderLeaves();closeLeaveModal();resetLeaveForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan.",false);}}).withFailureHandler(function(err){b.disabled=false;showToast("Error: "+err.message,false);}).webSaveLeave(payload);}',
     'function removeLeave(id){if(!confirm("Hapus pengaturan cuti/dinas luar ini?"))return;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){LEAVES=res.leaves||[];renderLeaves();if(G("lvId").value===id)resetLeaveForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menghapus.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webDeleteLeave({adminToken:ADMIN_TOKEN,id:id});}',
+    /* HARI LIBUR NASIONAL & AKHIR PEKAN */
+    'function setHolFilter(f,btn){HOL_FILTER=f;document.querySelectorAll("#holFilterPills .pill-btn").forEach(function(b){b.classList.remove("active");});if(btn)btn.classList.add("active");renderHolidays();}',
+    'function openHolidayModal(){resetHolidayForm();G("holidayModal").classList.add("open");}',
+    'function closeHolidayModal(){G("holidayModal").classList.remove("open");}',
+    'function resetHolidayForm(){G("holId").value="";G("holDate").value=TODAY_STR||"";G("holNama").value="";G("holJenis").value="NASIONAL";G("holStatus").value="AKTIF";G("holFormTitle").textContent="Tambah Hari Libur";G("holSaveBtn").textContent="Simpan Hari Libur";}',
+    'function loadHolidays(){google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat hari libur",false);return;}HOLIDAYS=res.holidays||[];WEEKEND_HOLIDAY=(res.weekendHoliday!==false);renderHolidays();}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetHolidays({adminToken:ADMIN_TOKEN});}',
+    'function renderHolidays(){var tot=HOLIDAYS.length,nas=0,oth=0;HOLIDAYS.forEach(function(h){if(h.jenis==="NASIONAL")nas++;else oth++;});if(G("hkTotal"))G("hkTotal").textContent=tot;if(G("hkNas"))G("hkNas").textContent=nas;if(G("hkOther"))G("hkOther").textContent=oth;if(G("hkWeekend"))G("hkWeekend").textContent=WEEKEND_HOLIDAY?"Libur":"Masuk";if(G("cfgWeekendHoliday"))G("cfgWeekendHoliday").value=WEEKEND_HOLIDAY?"YA":"TIDAK";var q=((G("holSearch")&&G("holSearch").value)||"").toLowerCase().trim();var list=HOLIDAYS.filter(function(h){if(HOL_FILTER!=="ALL"&&h.jenis!==HOL_FILTER)return false;if(q&&(h.tanggal+" "+h.nama+" "+h.jenis).toLowerCase().indexOf(q)===-1)return false;return true;});if(G("holCountLabel"))G("holCountLabel").textContent=list.length+" hari";var tb=G("holBody");if(!tb)return;if(!list.length){tb.innerHTML="<tr><td colspan=\\"5\\"><div class=\\"empty-state\\"><div style=\\"font-weight:700;color:var(--text)\\">Belum ada daftar hari libur</div><div style=\\"font-size:12px;margin:4px 0 12px\\">Klik Muat Libur Nasional 2026 atau Tambah Hari Libur.</div></div></td></tr>";return;}tb.innerHTML=list.map(function(h){var jb=h.jenis==="NASIONAL"?"<span class=\\"badge b-ok\\">NASIONAL</span>":(h.jenis==="CUTI_BERSAMA"?"<span class=\\"badge b-late\\">CUTI BERSAMA</span>":"<span class=\\"badge b-navy\\">LOKAL</span>");var st=h.status==="AKTIF"?"<span class=\\"badge b-ok\\">Aktif</span>":"<span class=\\"badge b-out\\">Nonaktif</span>";var hid=esc(h.id).replace(/\'/g,"&#39;");var todayTag=(TODAY_STR&&h.tanggal===TODAY_STR)?" <span class=\\"badge b-late\\">Hari Ini</span>":"";return "<tr><td class=\\"mono\\"><b>"+esc(h.tanggal)+"</b>"+todayTag+"</td><td><b>"+esc(h.nama)+"</b></td><td>"+jb+"</td><td>"+st+"</td><td style=\\"text-align:right\\"><div style=\\"display:inline-flex;gap:6px\\"><button class=\\"btn btn-outline btn-sm\\" data-id=\\""+hid+"\\" onclick=\\"editHoliday(this.getAttribute(\'data-id\'))\\">Edit</button><button class=\\"btn btn-danger btn-sm\\" data-id=\\""+hid+"\\" onclick=\\"removeHoliday(this.getAttribute(\'data-id\'))\\">Hapus</button></div></td></tr>";}).join("");}',
+    'function editHoliday(id){var h=null;for(var i=0;i<HOLIDAYS.length;i++){if(HOLIDAYS[i].id===id){h=HOLIDAYS[i];break;}}if(!h)return;G("holId").value=h.id;G("holDate").value=h.tanggal;G("holNama").value=h.nama;G("holJenis").value=h.jenis||"NASIONAL";G("holStatus").value=h.status||"AKTIF";G("holFormTitle").textContent="Edit Hari Libur";G("holSaveBtn").textContent="Perbarui Hari Libur";G("holidayModal").classList.add("open");}',
+    'function saveHoliday(){var payload={adminToken:ADMIN_TOKEN,id:G("holId").value.trim(),tanggal:G("holDate").value,nama:G("holNama").value.trim(),jenis:G("holJenis").value,status:G("holStatus").value};var b=G("holSaveBtn");b.disabled=true;google.script.run.withSuccessHandler(function(res){b.disabled=false;if(res&&res.ok){HOLIDAYS=res.holidays||[];WEEKEND_HOLIDAY=(res.weekendHoliday!==false);renderHolidays();closeHolidayModal();resetHolidayForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan hari libur.",false);}}).withFailureHandler(function(err){b.disabled=false;showToast("Error: "+err.message,false);}).webSaveHoliday(payload);}',
+    'function removeHoliday(id){if(!confirm("Hapus hari libur ini dari daftar?"))return;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){HOLIDAYS=res.holidays||[];renderHolidays();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menghapus hari libur.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webDeleteHoliday({adminToken:ADMIN_TOKEN,id:id});}',
+    'function seedNationalHolidays(){google.script.run.withSuccessHandler(function(res){if(res&&res.ok){HOLIDAYS=res.holidays||[];WEEKEND_HOLIDAY=(res.weekendHoliday!==false);renderHolidays();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat libur nasional.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webSeedNationalHolidays({adminToken:ADMIN_TOKEN});}',
+    'function saveWeekendHoliday(){var en=G("cfgWeekendHoliday").value==="YA";google.script.run.withSuccessHandler(function(res){if(res&&res.ok){WEEKEND_HOLIDAY=Boolean(res.weekendHoliday);HOLIDAYS=res.holidays||HOLIDAYS;renderHolidays();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan pengaturan akhir pekan.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webSaveWeekendHoliday({adminToken:ADMIN_TOKEN,enabled:en});}',
     /* DATA PEGAWAI (MODAL WORKFLOW) */
     'function setEmpFilter(f,btn){EMP_FILTER=f;document.querySelectorAll("#empFilterPills .pill-btn").forEach(function(b){b.classList.remove("active");});if(btn)btn.classList.add("active");renderEmployees();}',
     'function openEmpModal(){resetEmpForm();G("empModal").classList.add("open");setTimeout(function(){G("empNip").focus();},80);}',
@@ -2347,11 +2723,13 @@ function buildPegawaiHtml_() {
     '<script>',
     'var KEY="absenku_gas_peg_v1",LOG_KEY="b_integ_gas_logged_in",DEV_KEY="b_integ_gas_dev_id",API_KEY="",NEEDS_AUTH=' + (needsAuth ? 'true' : 'false') + ',G=function(i){return document.getElementById(i)};',
     'var prof=JSON.parse(localStorage.getItem(KEY)||"{}");if(!prof.nip)prof={nip:"",nama:"Pegawai Satpol PP",jabatan:"Polisi Pamong Praja",divisi:"Satpol PP Prov. Sulteng"};',
-    'var cfg={officeName:"Kantor Satpol PP Prov. Sulteng",latitude:-0.897553,longitude:119.878073,radiusMeters:100,workStart:"08:00",workEnd:"16:00",lateToleranceMinutes:15,workDays:"Senin - Jumat",deviceBound:false,deviceInfo:"",deviceBoundAt:""};',
+    'var cfg={officeName:"Kantor Satpol PP Prov. Sulteng",latitude:-0.897553,longitude:119.878073,radiusMeters:100,workStart:"08:00",workEnd:"16:00",lateToleranceMinutes:15,workDays:"Senin - Jumat",deviceBound:false,deviceInfo:"",deviceBoundAt:"",isHoliday:false,holidayName:"",holidayType:"",isWeekendHoliday:false,weekendHolidayEnabled:true,holidays:null};',
+    'var DEF_HOL_2026=[["2026-01-01","Tahun Baru 2026 Masehi"],["2026-01-16","Isra Mikraj Nabi Muhammad SAW"],["2026-02-16","Cuti Bersama Tahun Baru Imlek 2577 Kongzili"],["2026-02-17","Tahun Baru Imlek 2577 Kongzili"],["2026-03-18","Cuti Bersama Hari Suci Nyepi"],["2026-03-19","Hari Suci Nyepi (Tahun Baru Saka 1948)"],["2026-03-20","Cuti Bersama Hari Raya Idul Fitri 1447 H"],["2026-03-21","Hari Raya Idul Fitri 1447 Hijriah"],["2026-03-22","Hari Raya Idul Fitri 1447 Hijriah"],["2026-03-23","Cuti Bersama Hari Raya Idul Fitri 1447 H"],["2026-03-24","Cuti Bersama Hari Raya Idul Fitri 1447 H"],["2026-04-03","Wafat Yesus Kristus"],["2026-04-05","Kebangkitan Yesus Kristus (Paskah)"],["2026-05-01","Hari Buruh Internasional"],["2026-05-14","Kenaikan Yesus Kristus"],["2026-05-15","Cuti Bersama Kenaikan Yesus Kristus"],["2026-05-27","Hari Raya Idul Adha 1447 Hijriah"],["2026-05-28","Cuti Bersama Hari Raya Idul Adha 1447 H"],["2026-05-31","Hari Raya Waisak 2570 BE"],["2026-06-01","Hari Lahir Pancasila"],["2026-06-16","Tahun Baru Islam 1 Muharam 1448 Hijriah"],["2026-08-17","Hari Proklamasi Kemerdekaan RI"],["2026-08-25","Maulid Nabi Muhammad SAW"],["2026-12-24","Cuti Bersama Hari Raya Natal"],["2026-12-25","Hari Raya Natal"]];',
+    'function getHolToday(){var td=localDate(),wkOn=(cfg.weekendHolidayEnabled!==false);if(Array.isArray(cfg.holidays)){for(var i=0;i<cfg.holidays.length;i++){var h=cfg.holidays[i];if((h.status||"AKTIF")==="AKTIF"&&h.tanggal===td)return {isHoliday:true,holidayName:h.nama||"Hari Libur"};}}else{for(var j=0;j<DEF_HOL_2026.length;j++){if(DEF_HOL_2026[j][0]===td)return {isHoliday:true,holidayName:DEF_HOL_2026[j][1]};}}if(wkOn){var dw=new Date().getDay();if(dw===0||dw===6)return {isHoliday:true,holidayName:"Hari Libur Akhir Pekan ("+(dw===6?"Sabtu":"Minggu")+")"};}return {isHoliday:false,holidayName:""};}',
     'var gps=null,dist=0,inside=false,recs=[],aType="MASUK",photoB64="",DEV_ID="",DEV_INFO="";',
     'function getOrCreateDevId(){var id="";try{id=localStorage.getItem(DEV_KEY)||"";}catch(e){}if(!id){id="gas_"+Math.random().toString(36).slice(2,10)+Date.now().toString(36)+Math.random().toString(36).slice(2,8);try{localStorage.setItem(DEV_KEY,id);}catch(e){}}return id;}',
     'function detectDevInfo(){var ua=navigator.userAgent||"";var m=ua.match(/iPhone|iPad/i);if(m){var iv=ua.match(/OS ([0-9_]+)/);return m[0]+(iv?" (iOS "+iv[1].replace(/_/g,".")+")":"");}if(/Android/i.test(ua)){var av=ua.match(/Android ([0-9.]+)/);var mdl=ua.match(/Android [0-9.]+; ([^;\\)]+)/);return (mdl?mdl[1].trim():"Android")+(av?" (Android "+av[1]+")":"");}return "Browser "+((ua.indexOf("Edg")>-1)?"Edge":(ua.indexOf("Chrome")>-1)?"Chrome":(ua.indexOf("Safari")>-1)?"Safari":(ua.indexOf("Firefox")>-1)?"Firefox":"Web");}',
-    'window.addEventListener("DOMContentLoaded",function(){DEV_ID=getOrCreateDevId();DEV_INFO=detectDevInfo();if(G("lDevInfo"))G("lDevInfo").textContent=DEV_INFO;if(prof.nip)G("lNip").value=prof.nip;if(NEEDS_AUTH){API_KEY=prompt("API Secret:")||"";}setInterval(tick,1000);tick();var logged=false;try{logged=localStorage.getItem(LOG_KEY)==="1"&&Boolean(prof.nip);}catch(e){}if(logged){showApp();scanGps();loadCfg(false);}else{showLogin("");}});',
+    'window.addEventListener("DOMContentLoaded",function(){DEV_ID=getOrCreateDevId();DEV_INFO=detectDevInfo();if(G("lDevInfo"))G("lDevInfo").textContent=DEV_INFO;if(prof.nip)G("lNip").value=prof.nip;if(NEEDS_AUTH){API_KEY=prompt("API Secret:")||"";}setInterval(tick,1000);tick();var logged=false;try{logged=localStorage.getItem(LOG_KEY)==="1"&&Boolean(prof.nip);}catch(e){}if(logged){showApp();applyCfgUi();scanGps();loadCfg(false);}else{showLogin("");}});',
     'function showLogin(errMsg){G("appWrap").style.display="none";G("bNav").style.display="none";G("loginView").style.display="flex";var e=G("lErr");if(errMsg){e.textContent=errMsg;e.style.display="block";}else{e.style.display="none";}}',
     'function showApp(){G("loginView").style.display="none";G("appWrap").style.display="block";G("bNav").style.display="block";renderProf();}',
     'function doLogin(){var n=(G("lNip").value||"").trim();if(!n){showLogin("Masukkan NIP pegawai terlebih dahulu.");return;}var b=G("lBtn");b.disabled=true;b.textContent="Memverifikasi NIP & Perangkat...";G("lErr").style.display="none";google.script.run.withSuccessHandler(function(res){b.disabled=false;b.textContent="Masuk dengan NIP";if(!res||!res.ok){showLogin((res&&res.message)||"Login gagal.");return;}cfg=res.officeConfig||cfg;cfg.workStart=fmtHM(cfg.workStart,"08:00");cfg.workEnd=fmtHM(cfg.workEnd,"16:00");prof.nip=String(cfg.employeeNip||n).trim();prof.nama=cfg.employeeFound&&cfg.employeeNama?String(cfg.employeeNama).trim():(prof.nama||"Pegawai Satpol PP");prof.jabatan=cfg.employeeFound&&cfg.employeeJabatan?String(cfg.employeeJabatan).trim():(prof.jabatan||"Polisi Pamong Praja");prof.divisi=cfg.employeeFound&&cfg.employeeDivisi?String(cfg.employeeDivisi).trim():(prof.divisi||"Satpol PP Prov. Sulteng");try{localStorage.setItem(KEY,JSON.stringify(prof));localStorage.setItem(LOG_KEY,"1");}catch(e){}showApp();applyCfgUi();scanGps();loadHist();msg(res.message||"Login berhasil.");}).withFailureHandler(function(err){b.disabled=false;b.textContent="Masuk dengan NIP";showLogin("Error: "+err.message);}).webPegawaiLogin({apiKey:API_KEY,nip:n,deviceId:DEV_ID,deviceInfo:DEV_INFO});}',
@@ -2360,20 +2738,20 @@ function buildPegawaiHtml_() {
     'function tick(){var d=new Date(),ms=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];if(G("clk"))G("clk").textContent=d.toTimeString().slice(0,8)+" WITA";if(G("dt"))G("dt").textContent=d.getDate()+" "+ms[d.getMonth()]+" "+d.getFullYear();}',
     'function go(v){document.querySelectorAll(".view").forEach(function(e){e.classList.remove("active")});document.querySelectorAll(".nav button").forEach(function(b){b.classList.remove("active")});G("v-"+v).classList.add("active");document.querySelector(".nav button[data-v="+v+"]").classList.add("active");if(v==="riwayat")loadHist();}',
     'function renderProf(){G("pAv").textContent=(prof.nama||"PE").slice(0,2).toUpperCase();G("pNm").textContent=prof.nama;G("pNp").textContent="NIP. "+(prof.nip||"-");G("pDv").textContent=(prof.jabatan||"-")+" • "+(prof.divisi||"-");var di=cfg.deviceInfo||DEV_INFO||"-";if(G("pDevBadge"))G("pDevBadge").textContent="HP: "+di;if(G("pDevDetail"))G("pDevDetail").innerHTML="<b>"+esc(di)+"</b>"+(cfg.deviceBoundAt?"<div class=\\"mono\\" style=\\"font-size:11px;color:var(--mu)\\">Terdaftar: "+esc(cfg.deviceBoundAt)+"</div>":"");var sb=G("pSumBox");if(sb){sb.innerHTML="<div style=\\"font-size:10.5px;font-weight:700;color:var(--mu);text-transform:uppercase\\">Profil Terdaftar (Dari Dashboard)</div><div style=\\"font-weight:800;color:var(--nv)\\">"+esc(prof.nama||"-")+"</div><div class=\\"mono\\" style=\\"font-size:11px;color:var(--mu)\\">NIP. "+esc(prof.nip||"-")+"</div><div style=\\"font-size:11.5px;margin-top:2px\\">"+esc(prof.jabatan||"-")+" • "+esc(prof.divisi||"-")+"</div>";}}',
-    'function applyCfgUi(){renderProf();G("ofc").textContent=cfg.isOnLeave?"SEDANG CUTI":(cfg.allowAnyLocation?"DINAS LUAR • BEBAS LOKASI":cfg.officeName.toUpperCase());G("shf").textContent=cfg.workStart+" – "+cfg.workEnd;G("radInfo").textContent=cfg.isOnLeave?("Periode "+cfg.assignmentStart+" s/d "+cfg.assignmentEnd+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")):(cfg.allowAnyLocation?("Dinas Luar"+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")+" • Bebas lokasi GPS"):("Radius "+cfg.radiusMeters+"m"+(cfg.isCustomLocation?" • Lokasi Khusus":"")+" • Ketuk segarkan GPS"));if(gps)calcDist();else if(cfg.isOnLeave){G("ctaBtn").disabled=true;G("ctaBtn").textContent="Sedang Cuti (Tidak Perlu Absen)";}}',
+    'function applyCfgUi(){renderProf();var hol=getHolToday();G("ofc").textContent=hol.isHoliday?"SELAMAT BERLIBUR":(cfg.isOnLeave?"SEDANG CUTI":(cfg.allowAnyLocation?"DINAS LUAR • BEBAS LOKASI":cfg.officeName.toUpperCase()));G("shf").textContent=cfg.workStart+" – "+cfg.workEnd;G("radInfo").textContent=hol.isHoliday?(hol.holidayName+" • Tidak perlu presensi"):(cfg.isOnLeave?("Periode "+cfg.assignmentStart+" s/d "+cfg.assignmentEnd+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")):(cfg.allowAnyLocation?("Dinas Luar"+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")+" • Bebas lokasi GPS"):("Radius "+cfg.radiusMeters+"m"+(cfg.isCustomLocation?" • Lokasi Khusus":"")+" • Ketuk segarkan GPS")));if(hol.isHoliday){G("dStat").textContent="SELAMAT BERLIBUR";G("gpsTxt").textContent="Selamat Berlibur • "+hol.holidayName;G("gpsTxt").style.color="#FDE68A";G("ctaBtn").disabled=true;G("ctaBtn").textContent="Selamat Berlibur (Tidak Perlu Absen)";G("ctaBtn").className="btn btn-gd";}else if(gps)calcDist();else if(cfg.isOnLeave){G("ctaBtn").disabled=true;G("ctaBtn").textContent="Sedang Cuti (Tidak Perlu Absen)";}}',
     'function fmtHM(v,fb){var m=String(v||"").match(/\\b(\\d{1,2})[:.](\\d{2})\\b/);if(!m)return fb;return String(Number(m[1])).padStart(2,"0")+":"+m[2];}',
     'function loadCfg(showResult){var b=G("pullBtn");if(showResult&&b){b.disabled=true;b.textContent="Memperbarui...";};google.script.run.withSuccessHandler(function(res){if(b){b.disabled=false;b.textContent="Perbarui Data dari Dashboard";}if(res&&res.deviceMismatch){handleMismatch(res.message);return;}if(res&&res.ok&&res.officeConfig){cfg=res.officeConfig;cfg.workStart=fmtHM(cfg.workStart,"08:00");cfg.workEnd=fmtHM(cfg.workEnd,"16:00");if(cfg.employeeFound){prof.nip=String(cfg.employeeNip||prof.nip).trim();if(cfg.employeeNama)prof.nama=String(cfg.employeeNama).trim();if(cfg.employeeJabatan)prof.jabatan=String(cfg.employeeJabatan).trim();if(cfg.employeeDivisi)prof.divisi=String(cfg.employeeDivisi).trim();try{localStorage.setItem(KEY,JSON.stringify(prof));}catch(e){}}if(showResult)msg(cfg.employeeFound?("Data pegawai "+prof.nama+" diperbarui."):"Jadwal kantor diperbarui.");applyCfgUi();}loadHist();}).withFailureHandler(function(){if(b){b.disabled=false;b.textContent="Perbarui Data dari Dashboard";}if(showResult)msg("Gagal memperbarui data pegawai.");}).webGetPegawaiConfig(API_KEY,prof.nip,DEV_ID,DEV_INFO);}',
     'function loadHist(){google.script.run.withSuccessHandler(function(res){if(res&&res.deviceMismatch){handleMismatch(res.message);return;}if(res&&res.ok){recs=res.records||[];renderHist();}}).webGetPegawaiHistory({apiKey:API_KEY,nip:prof.nip,deviceId:DEV_ID,deviceInfo:DEV_INFO});}',
     'function localDate(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}',
     'function todayDone(){var td=localDate(),ti=false,to=false;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK")ti=true;if(r.date===td&&r.type==="PULANG")to=true;});return ti&&to;}',
-    'function renderHist(){var td=localDate(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});G("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";G("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";G("dStat").textContent=cfg.isOnLeave?"CUTI":(cfg.allowAnyLocation?"DINAS LUAR":(tIn&&tOut?"SELESAI":tIn?"BERTUGAS":"SIAP DINAS"));aType=tIn?"PULANG":"MASUK";var btn=G("ctaBtn");if(cfg.isOnLeave){btn.textContent="Sedang Cuti (Tidak Perlu Absen)";btn.disabled=true;btn.className="btn btn-nv";}else if(tIn&&tOut){btn.textContent="Presensi Hari Ini Selesai";btn.disabled=true;btn.className="btn btn-em";}else{btn.textContent=tIn?"Check-Out Pulang (Selfie & GPS)":"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-em":"btn-nv");if(gps)btn.disabled=!(inside||cfg.allowAnyLocation);}var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);var p=Math.min(100,Math.round(dc*100/wd));G("pct").textContent=p+"%";G("arcP").style.strokeDashoffset=String(247.1-(p/100)*247.1);G("rFoot").textContent=p+"% ("+dc+"/"+wd+" hari)";var el=G("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--mu)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=(r.attendanceStatus==="TEPAT_WAKTU"||r.attendanceStatus==="DINAS_LUAR")?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--mu)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.attendanceStatus==="DINAS_LUAR"?"Dinas Luar":(r.insideRadius?"Dalam":"Luar"))+")</div></div>";}).join("");}',
+    'function renderHist(){var td=localDate(),hol=getHolToday(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});G("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";G("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";G("dStat").textContent=hol.isHoliday?"SELAMAT BERLIBUR":(cfg.isOnLeave?"CUTI":(cfg.allowAnyLocation?"DINAS LUAR":(tIn&&tOut?"SELESAI":tIn?"BERTUGAS":"SIAP DINAS")));aType=tIn?"PULANG":"MASUK";var btn=G("ctaBtn");if(hol.isHoliday){btn.textContent="Selamat Berlibur (Tidak Perlu Absen)";btn.disabled=true;btn.className="btn btn-gd";}else if(cfg.isOnLeave){btn.textContent="Sedang Cuti (Tidak Perlu Absen)";btn.disabled=true;btn.className="btn btn-nv";}else if(tIn&&tOut){btn.textContent="Presensi Hari Ini Selesai";btn.disabled=true;btn.className="btn btn-em";}else{btn.textContent=tIn?"Check-Out Pulang (Selfie & GPS)":"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-em":"btn-nv");if(gps)btn.disabled=!(inside||cfg.allowAnyLocation);}var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);var p=Math.min(100,Math.round(dc*100/wd));G("pct").textContent=p+"%";G("arcP").style.strokeDashoffset=String(247.1-(p/100)*247.1);G("rFoot").textContent=p+"% ("+dc+"/"+wd+" hari)";var el=G("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--mu)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=(r.attendanceStatus==="TEPAT_WAKTU"||r.attendanceStatus==="DINAS_LUAR")?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--mu)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.attendanceStatus==="DINAS_LUAR"?"Dinas Luar":(r.insideRadius?"Dalam":"Luar"))+")</div></div>";}).join("");}',
     'function hav(a,b,c,d){var R=6371000,r=Math.PI/180,dL=(c-a)*r,dN=(d-b)*r,x=Math.sin(dL/2)*Math.sin(dL/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(dN/2)*Math.sin(dN/2);return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}',
-    'function calcDist(){dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));var isDL=Boolean(cfg.allowAnyLocation);inside=isDL||(dist<=Number(cfg.radiusMeters||100));var done=todayDone();var t=cfg.isOnLeave?"Sedang Cuti (Tidak Perlu Absen)":(isDL?("Dinas Luar • Bebas Lokasi ("+Math.round(dist)+"m)"):(Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius - Dikunci")+")"));G("gpsTxt").textContent=t;G("gpsTxt").style.color=cfg.isOnLeave?"#FDE68A":(inside?"#6EE7B7":"#FCA5A5");G("tDst").textContent=Math.round(dist)+"m";G("mGps").textContent=isDL?("DINAS LUAR • Bebas Lokasi • Akurasi ±"+Math.round(gps.accuracy||0)+"m"):("GPS: "+t+" • Maks "+cfg.radiusMeters+"m • Akurasi ±"+Math.round(gps.accuracy||0)+"m");G("ctaBtn").disabled=cfg.isOnLeave||done||!inside;G("mSend").disabled=cfg.isOnLeave||done||!(inside&&photoB64);}',
+    'function calcDist(){var hol=getHolToday();dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));var isDL=Boolean(cfg.allowAnyLocation);inside=isDL||(dist<=Number(cfg.radiusMeters||100));var done=todayDone();var t=hol.isHoliday?("Selamat Berlibur • "+hol.holidayName):(cfg.isOnLeave?"Sedang Cuti (Tidak Perlu Absen)":(isDL?("Dinas Luar • Bebas Lokasi ("+Math.round(dist)+"m)"):(Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius - Dikunci")+")")));G("gpsTxt").textContent=t;G("gpsTxt").style.color=(hol.isHoliday||cfg.isOnLeave)?"#FDE68A":(inside?"#6EE7B7":"#FCA5A5");G("tDst").textContent=Math.round(dist)+"m";G("mGps").textContent=isDL?("DINAS LUAR • Bebas Lokasi • Akurasi ±"+Math.round(gps.accuracy||0)+"m"):("GPS: "+t+" • Maks "+cfg.radiusMeters+"m • Akurasi ±"+Math.round(gps.accuracy||0)+"m");G("ctaBtn").disabled=hol.isHoliday||cfg.isOnLeave||done||!inside;G("mSend").disabled=hol.isHoliday||cfg.isOnLeave||done||!(inside&&photoB64);}',
     'function scanGps(){if(!navigator.geolocation){G("gpsTxt").textContent="GPS tidak didukung";return;}navigator.geolocation.getCurrentPosition(function(p){gps=p.coords;calcDist();},function(){G("gpsTxt").textContent="Izin GPS ditolak / gagal";G("ctaBtn").disabled=true;},{enableHighAccuracy:true,timeout:12000});}',
-    'function openModal(){if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi Masuk & Pulang hari ini sudah selesai (maks. 1 kali/hari).");return;}if(!gps){msg("Tunggu sinyal GPS aktif dulu.");scanGps();return;}if(!inside&&!cfg.allowAnyLocation){msg("Di luar lokasi tugas ("+Math.round(dist)+"m, maks "+cfg.radiusMeters+"m).");return;}photoB64="";G("mImg").style.display="none";G("mPh").style.display="block";G("mSend").disabled=true;G("mNote").value="";G("mTitle").textContent=(aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk")+(cfg.allowAnyLocation?" (Dinas Luar)":"");G("selfieMod").classList.add("show");scanGps();}',
+    'function openModal(){var hol=getHolToday();if(hol.isHoliday){msg("Selamat Berlibur! "+hol.holidayName+". Presensi tidak diperlukan.");return;}if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi Masuk & Pulang hari ini sudah selesai (maks. 1 kali/hari).");return;}if(!gps){msg("Tunggu sinyal GPS aktif dulu.");scanGps();return;}if(!inside&&!cfg.allowAnyLocation){msg("Di luar lokasi tugas ("+Math.round(dist)+"m, maks "+cfg.radiusMeters+"m).");return;}photoB64="";G("mImg").style.display="none";G("mPh").style.display="block";G("mSend").disabled=true;G("mNote").value="";G("mTitle").textContent=(aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk")+(cfg.allowAnyLocation?" (Dinas Luar)":"");G("selfieMod").classList.add("show");scanGps();}',
     'function closeModal(){G("selfieMod").classList.remove("show");}',
-    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);G("mImg").src=photoB64;G("mImg").style.display="block";G("mPh").style.display="none";G("mSend").disabled=todayDone()||!(inside||cfg.allowAnyLocation);};im.src=rd.result;};rd.readAsDataURL(f);}',
-    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi hanya dapat dilakukan 1 kali per hari.");return;}if(!gps||(!inside&&!cfg.allowAnyLocation)){msg("Presensi hanya di lokasi tugas.");return;}var b=G("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";if(res&&res.deviceMismatch){handleMismatch(res.message);return;}if(res&&res.ok){closeModal();msg(res.message||"Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");loadHist();}}).withFailureHandler(function(err){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside||Boolean(cfg.allowAnyLocation),selfieBase64:photoB64,note:G("mNote").value.trim(),deviceId:DEV_ID,deviceInfo:DEV_INFO});}',
+    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);G("mImg").src=photoB64;G("mImg").style.display="block";G("mPh").style.display="none";G("mSend").disabled=getHolToday().isHoliday||todayDone()||!(inside||cfg.allowAnyLocation);};im.src=rd.result;};rd.readAsDataURL(f);}',
+    'function sendAbsen(){var hol=getHolToday();if(hol.isHoliday){msg("Selamat Berlibur! Presensi tidak diperlukan.");return;}if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi hanya dapat dilakukan 1 kali per hari.");return;}if(!gps||(!inside&&!cfg.allowAnyLocation)){msg("Presensi hanya di lokasi tugas.");return;}var b=G("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";if(res&&res.deviceMismatch){handleMismatch(res.message);return;}if(res&&res.ok){closeModal();msg(res.message||"Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");loadHist();}}).withFailureHandler(function(err){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside||Boolean(cfg.allowAnyLocation),selfieBase64:photoB64,note:G("mNote").value.trim(),deviceId:DEV_ID,deviceInfo:DEV_INFO});}',
     'function msg(t){var e=G("toast");e.textContent=t;e.style.display="block";setTimeout(function(){e.style.display="none";},3800);}',
     'function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}',
     '</script></body></html>'

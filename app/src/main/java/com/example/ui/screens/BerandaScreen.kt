@@ -90,6 +90,7 @@ import com.example.data.model.BackendConfig
 import com.example.data.model.EmployeeProfile
 import com.example.data.model.OfficeGeofence
 import com.example.ui.HomeGpsState
+import com.example.util.HolidayStatus
 import com.example.util.TimeFormatUtils
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
@@ -121,6 +122,7 @@ fun BerandaScreen(
     gpsState: HomeGpsState,
     liveClockText: String,
     todayIsoDate: String,
+    holidayStatus: HolidayStatus = HolidayStatus(),
     records: List<AttendanceRecord>,
     isSyncing: Boolean,
     deviceInfoText: String = "",
@@ -227,6 +229,7 @@ fun BerandaScreen(
                     hasLocationPermission = hasLocationPermission,
                     liveClockText = liveClockText,
                     todayIsoDate = todayIsoDate,
+                    holidayStatus = holidayStatus,
                     todayCheckIn = todayCheckIn,
                     todayCheckOut = todayCheckOut,
                     presencePercent = presencePercent,
@@ -251,6 +254,7 @@ fun BerandaScreen(
             item {
                 PrimaryAttendanceControls(
                     geofence = geofence,
+                    holidayStatus = holidayStatus,
                     gpsState = gpsState,
                     hasLocationPermission = hasLocationPermission,
                     hasCheckIn = todayCheckIn != null,
@@ -528,6 +532,7 @@ private fun RefinedHeroAttendanceCard(
     hasLocationPermission: Boolean,
     liveClockText: String,
     todayIsoDate: String,
+    holidayStatus: HolidayStatus,
     todayCheckIn: AttendanceRecord?,
     todayCheckOut: AttendanceRecord?,
     presencePercent: Int,
@@ -538,6 +543,7 @@ private fun RefinedHeroAttendanceCard(
     val cardShape = RoundedCornerShape(22.dp)
     val dateLabel = remember(todayIsoDate) { formatShortDateId(todayIsoDate) }
     val (statusDot, statusText) = when {
+        holidayStatus.isHoliday -> GoldAccent to "SELAMAT BERLIBUR"
         geofence.isOnLeave -> AmberWarning to "CUTI"
         geofence.allowAnyLocation -> EmeraldVerified to "DINAS LUAR"
         todayCheckIn != null && todayCheckOut != null -> EmeraldVerified to "SELESAI"
@@ -727,6 +733,7 @@ private fun RefinedHeroAttendanceCard(
                             .joinToString(" s/d ")
                         Text(
                             text = when {
+                                holidayStatus.isHoliday -> "SELAMAT BERLIBUR"
                                 geofence.isOnLeave -> "SEDANG CUTI"
                                 geofence.allowAnyLocation -> "DINAS LUAR • BEBAS LOKASI"
                                 else -> geofence.officeName.uppercase(Locale.getDefault())
@@ -739,6 +746,7 @@ private fun RefinedHeroAttendanceCard(
                         )
                         Text(
                             text = when {
+                                holidayStatus.isHoliday -> holidayStatus.holidayName.ifBlank { "Hari Libur" } + " • Presensi tidak diperlukan"
                                 geofence.isOnLeave -> listOf(assignmentPeriod, geofence.assignmentNote)
                                     .filter { it.isNotBlank() }
                                     .joinToString(" • ")
@@ -758,6 +766,7 @@ private fun RefinedHeroAttendanceCard(
                         Spacer(modifier = Modifier.height(2.dp))
                         GpsStatusInlineText(
                             geofence = geofence,
+                            holidayStatus = holidayStatus,
                             gpsState = gpsState,
                             hasLocationPermission = hasLocationPermission
                         )
@@ -894,13 +903,16 @@ private fun RefinedHeroAttendanceCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = when {
+                        holidayStatus.isHoliday -> "Selamat Berlibur • ${holidayStatus.holidayName}"
                         todayCheckIn != null && todayCheckOut != null -> "Presensi hari ini sudah lengkap"
                         todayCheckIn != null -> "Sudah check-in • Menunggu check-out pulang"
                         else -> "Belum check-in hari ini"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontWeight = FontWeight.Medium
+                    color = if (holidayStatus.isHoliday) GoldAccent else Color.White.copy(alpha = 0.9f),
+                    fontWeight = if (holidayStatus.isHoliday) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -942,6 +954,7 @@ private fun RefinedHeroAttendanceCard(
                         title = "Jarak GPS",
                         time = gpsState.distanceMeters?.let { "${it.toInt()}m" } ?: "--",
                         badgeText = when {
+                            holidayStatus.isHoliday -> "Libur"
                             geofence.isOnLeave -> "Cuti"
                             gpsState.reading == null -> "Menunggu"
                             gpsState.reading.isMocked -> "Fake GPS"
@@ -949,8 +962,8 @@ private fun RefinedHeroAttendanceCard(
                             gpsState.insideRadius -> "Dalam Area"
                             else -> "Luar Area"
                         },
-                        verified = !geofence.isOnLeave && gpsState.reading != null && (gpsState.insideRadius || geofence.allowAnyLocation) && !gpsState.reading.isMocked,
-                        warning = !geofence.isOnLeave && gpsState.reading != null && ((!gpsState.insideRadius && !geofence.allowAnyLocation) || gpsState.reading.isMocked),
+                        verified = !holidayStatus.isHoliday && !geofence.isOnLeave && gpsState.reading != null && (gpsState.insideRadius || geofence.allowAnyLocation) && !gpsState.reading.isMocked,
+                        warning = !holidayStatus.isHoliday && !geofence.isOnLeave && gpsState.reading != null && ((!gpsState.insideRadius && !geofence.allowAnyLocation) || gpsState.reading.isMocked),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -982,10 +995,12 @@ private fun RefinedHeroAttendanceCard(
 @Composable
 private fun GpsStatusInlineText(
     geofence: OfficeGeofence,
+    holidayStatus: HolidayStatus,
     gpsState: HomeGpsState,
     hasLocationPermission: Boolean
 ) {
     val (dotColor, label) = when {
+        holidayStatus.isHoliday -> GoldAccent to "Selamat Berlibur • ${holidayStatus.holidayName}"
         geofence.isOnLeave -> AmberWarning to "Status CUTI aktif • Presensi tidak diperlukan"
         !hasLocationPermission -> AmberWarning to "Izin GPS diperlukan • Ketuk untuk aktifkan"
         gpsState.isLoading -> GoldAccent to "Memindai satelit GPS..."
@@ -1097,6 +1112,7 @@ private fun HeroTimeSlot(
 @Composable
 private fun PrimaryAttendanceControls(
     geofence: OfficeGeofence,
+    holidayStatus: HolidayStatus,
     gpsState: HomeGpsState,
     hasLocationPermission: Boolean,
     hasCheckIn: Boolean,
@@ -1106,13 +1122,15 @@ private fun PrimaryAttendanceControls(
     onStartSelfieAttendance: (type: String) -> Unit
 ) {
     val primaryType = if (!hasCheckIn) AttendanceType.MASUK else AttendanceType.PULANG
+    val isHoliday = holidayStatus.isHoliday
     val isCuti = geofence.isOnLeave
     val isDayCompleted = hasCheckIn && hasCheckOut
     val isDinasLuar = geofence.allowAnyLocation
     val hasValidGps = gpsState.reading != null && !gpsState.reading.isMocked
-    val canAttendNow = !isCuti && !isDayCompleted && hasLocationPermission && hasValidGps && (gpsState.insideRadius || isDinasLuar)
+    val canAttendNow = !isHoliday && !isCuti && !isDayCompleted && hasLocationPermission && hasValidGps && (gpsState.insideRadius || isDinasLuar)
 
     val primaryLabel = when {
+        isHoliday -> "Selamat Berlibur (Tidak Perlu Absen)"
         isCuti -> "Sedang Cuti (Tidak Perlu Absen)"
         isDayCompleted -> "Presensi Hari Ini Selesai"
         !hasLocationPermission -> "Aktifkan Izin Lokasi untuk Presensi"
@@ -1125,6 +1143,7 @@ private fun PrimaryAttendanceControls(
         else -> "Check-Out Pulang (Selfie & GPS)"
     }
     val primaryColor = when {
+        isHoliday -> GoldAccent
         isCuti -> AmberWarning
         isDayCompleted -> EmeraldVerified
         !hasLocationPermission -> NavyPrimary
@@ -1137,13 +1156,13 @@ private fun PrimaryAttendanceControls(
         Button(
             onClick = {
                 when {
-                    isCuti || isDayCompleted -> Unit
+                    isHoliday || isCuti || isDayCompleted -> Unit
                     !hasLocationPermission -> onRequestPermission()
                     gpsState.reading == null -> onRefreshGps()
                     else -> onStartSelfieAttendance(primaryType)
                 }
             },
-            enabled = !isCuti && !isDayCompleted && (!hasLocationPermission || gpsState.reading == null || canAttendNow),
+            enabled = !isHoliday && !isCuti && !isDayCompleted && (!hasLocationPermission || gpsState.reading == null || canAttendNow),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
@@ -1153,11 +1172,13 @@ private fun PrimaryAttendanceControls(
                 containerColor = primaryColor,
                 contentColor = Color.White,
                 disabledContainerColor = when {
+                    isHoliday -> GoldContainer
                     isCuti -> AmberContainer
                     isDayCompleted -> EmeraldContainer
                     else -> CrimsonContainer
                 },
                 disabledContentColor = when {
+                    isHoliday -> OnGoldContainer
                     isCuti -> OnAmberContainer
                     isDayCompleted -> OnEmeraldContainer
                     else -> OnCrimsonContainer
@@ -1166,6 +1187,7 @@ private fun PrimaryAttendanceControls(
         ) {
             Icon(
                 imageVector = when {
+                    isHoliday -> Icons.Default.Verified
                     isCuti -> Icons.Default.Schedule
                     isDayCompleted -> Icons.Default.CheckCircle
                     !hasLocationPermission -> Icons.Default.MyLocation
@@ -1185,7 +1207,42 @@ private fun PrimaryAttendanceControls(
             )
         }
 
-        if (isCuti) {
+        if (isHoliday) {
+            Surface(
+                color = GoldContainer,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, GoldAccent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("holiday_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Verified,
+                        contentDescription = "Selamat Berlibur",
+                        tint = OnGoldContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "Selamat Berlibur!",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = OnGoldContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${holidayStatus.holidayName.ifBlank { "Hari Libur" }}. Presensi tidak diperlukan hari ini.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OnGoldContainer.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+            }
+        } else if (isCuti) {
             val period = listOf(geofence.assignmentStart, geofence.assignmentEnd)
                 .filter { it.isNotBlank() }
                 .joinToString(" s/d ")
