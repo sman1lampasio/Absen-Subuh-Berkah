@@ -12,6 +12,7 @@ import com.example.data.model.OfficeGeofence
 import com.example.data.model.PingResponse
 import com.example.data.model.SaveOfficeConfigRequest
 import com.example.data.network.AppsScriptClient
+import com.example.util.DeviceIdentity
 import com.example.util.ImageUtils
 import com.example.util.TimeFormatUtils
 import kotlinx.coroutines.flow.Flow
@@ -22,21 +23,69 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
+class DeviceMismatchException(message: String) : IllegalStateException(message)
+
 data class SubmitResult(
     val record: AttendanceRecord?,
     val syncedToSheets: Boolean,
     val message: String,
-    val accepted: Boolean = true
+    val accepted: Boolean = true,
+    val deviceMismatch: Boolean = false
 )
 
 class AttendanceRepository(
     private val preferencesStore: PreferencesStore,
-    private val appsScriptClient: AppsScriptClient = AppsScriptClient()
+    private val appsScriptClient: AppsScriptClient = AppsScriptClient(),
+    private val deviceIdentityProvider: () -> DeviceIdentity = { DeviceIdentity("", "") }
 ) {
+    val isLoggedIn: Flow<Boolean> = preferencesStore.isLoggedIn
     val employeeProfile: Flow<EmployeeProfile> = preferencesStore.employeeProfile
     val officeGeofence: Flow<OfficeGeofence> = preferencesStore.officeGeofence
     val backendConfig: Flow<BackendConfig> = preferencesStore.backendConfig
     val localRecords: Flow<List<AttendanceRecord>> = preferencesStore.localRecords
+
+    suspend fun logout() {
+        preferencesStore.logoutEmployee()
+    }
+
+    suspend fun loginWithNip(nip: String): Result<com.example.data.model.OfficeConfigDto> {
+        val cleanNip = nip.trim()
+        if (cleanNip.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Masukkan NIP pegawai terlebih dahulu."))
+        }
+        val config = preferencesStore.backendConfig.first()
+        if (!config.isConfigured) {
+            return Result.failure(
+                IllegalStateException("URL Apps Script belum diatur. Buka Pengaturan Server di bawah untuk memasukkan URL Web App.")
+            )
+        }
+        val identity = deviceIdentityProvider()
+        return appsScriptClient.loginEmployee(
+            webAppUrl = config.appsScriptUrl,
+            apiSecret = config.apiSecret,
+            nip = cleanNip,
+            deviceId = identity.deviceId,
+            deviceInfo = identity.deviceInfo
+        ).mapCatching { resp ->
+            if (resp.deviceMismatch) {
+                throw DeviceMismatchException(
+                    resp.message ?: "NIP ini sudah terdaftar pada perangkat lain (${resp.boundDeviceInfo.ifBlank { "HP lain" }}). Minta admin reset perangkat di Dashboard."
+                )
+            }
+            val dto = resp.officeConfig
+            if (!resp.ok || dto == null) {
+                throw IllegalStateException(resp.message ?: "Gagal login menggunakan NIP.")
+            }
+            val enrichedDto = dto.copy(
+                deviceBound = true,
+                deviceInfo = dto.deviceInfo.ifBlank { identity.deviceInfo }
+            )
+            applyOfficeConfigDto(enrichedDto, cleanNip)
+            preferencesStore.setLoggedIn(true)
+            runCatching { refreshEmployeeHistory() }
+            enrichedDto
+        }
+    }
 
     suspend fun saveEmployeeProfile(profile: EmployeeProfile) {
         preferencesStore.saveEmployeeProfile(profile)
@@ -87,12 +136,20 @@ class AttendanceRepository(
         }
         val currentProfile = preferencesStore.employeeProfile.first()
         val targetNip = overrideNip?.trim()?.takeIf { it.isNotBlank() } ?: currentProfile.nip.trim()
+        val identity = deviceIdentityProvider()
         return appsScriptClient.fetchOfficeConfig(
             webAppUrl = config.appsScriptUrl,
             apiSecret = config.apiSecret,
-            nip = targetNip
+            nip = targetNip,
+            deviceId = identity.deviceId,
+            deviceInfo = identity.deviceInfo
         )
             .mapCatching { resp ->
+                if (resp.deviceMismatch) {
+                    throw DeviceMismatchException(
+                        resp.message ?: "NIP ini sudah terdaftar pada perangkat lain. Hubungi admin untuk reset perangkat."
+                    )
+                }
                 var dto = resp.officeConfig
                 if (!resp.ok || dto == null) {
                     throw IllegalStateException(resp.message ?: "Gagal memuat pengaturan dari Sheets.")
@@ -146,7 +203,10 @@ class AttendanceRepository(
                 assignmentStart = dto.assignmentStart,
                 assignmentEnd = dto.assignmentEnd,
                 allowAnyLocation = dto.allowAnyLocation,
-                isOnLeave = dto.isOnLeave
+                isOnLeave = dto.isOnLeave,
+                deviceBound = dto.deviceBound,
+                deviceInfo = dto.deviceInfo,
+                deviceBoundAt = dto.deviceBoundAt
             )
         )
         val resolvedNip = dto.employeeNip.trim().ifBlank { fallbackNip.trim().ifBlank { currentProfile.nip } }
@@ -280,6 +340,7 @@ class AttendanceRepository(
             ""
         }
 
+        val identity = deviceIdentityProvider()
         val action = if (type == AttendanceType.PULANG) "checkout" else "checkin"
         val request = CheckInRequest(
             action = action,
@@ -297,13 +358,23 @@ class AttendanceRepository(
             insideRadius = verifiedInside || isDinasLuar,
             attendanceStatus = computedStatus,
             selfieBase64 = selfieBase64,
-            note = finalNote
+            note = finalNote,
+            deviceId = identity.deviceId,
+            deviceInfo = identity.deviceInfo
         )
 
         val remoteResult = appsScriptClient.submitAttendance(backend.appsScriptUrl, request)
         return remoteResult.fold(
             onSuccess = { resp ->
-                if (resp.ok) {
+                if (resp.deviceMismatch) {
+                    SubmitResult(
+                        record = null,
+                        syncedToSheets = false,
+                        accepted = false,
+                        deviceMismatch = true,
+                        message = resp.message ?: "NIP ini sudah terdaftar pada perangkat lain. Hubungi admin untuk reset perangkat."
+                    )
+                } else if (resp.ok) {
                     val syncedRecord = baseRecord.copy(
                         selfieUrl = resp.record?.selfieUrl.orEmpty(),
                         syncedToSheets = true
@@ -346,6 +417,7 @@ class AttendanceRepository(
             return 0 to null
         }
 
+        val identity = deviceIdentityProvider()
         var syncedCount = 0
         var lastError: String? = null
         for (record in pending) {
@@ -371,10 +443,17 @@ class AttendanceRepository(
                 insideRadius = record.insideRadius,
                 attendanceStatus = record.attendanceStatus,
                 selfieBase64 = selfieBase64,
-                note = record.note
+                note = record.note,
+                deviceId = identity.deviceId,
+                deviceInfo = identity.deviceInfo
             )
             val result = appsScriptClient.submitAttendance(backend.appsScriptUrl, req)
             result.onSuccess { resp ->
+                if (resp.deviceMismatch) {
+                    throw DeviceMismatchException(
+                        resp.message ?: "NIP ini sudah terdaftar pada perangkat lain."
+                    )
+                }
                 if (resp.ok) {
                     syncedCount++
                     preferencesStore.upsertLocalRecord(
@@ -399,8 +478,20 @@ class AttendanceRepository(
         if (!backend.isConfigured) {
             return Result.failure(IllegalStateException("URL Apps Script belum dikonfigurasi."))
         }
-        return appsScriptClient.fetchHistory(backend.appsScriptUrl, backend.apiSecret, profile.nip)
+        val identity = deviceIdentityProvider()
+        return appsScriptClient.fetchHistory(
+            webAppUrl = backend.appsScriptUrl,
+            apiSecret = backend.apiSecret,
+            nip = profile.nip,
+            deviceId = identity.deviceId,
+            deviceInfo = identity.deviceInfo
+        )
             .mapCatching { resp ->
+                if (resp.deviceMismatch) {
+                    throw DeviceMismatchException(
+                        resp.message ?: "NIP ini sudah terdaftar pada perangkat lain. Hubungi admin untuk reset perangkat."
+                    )
+                }
                 if (!resp.ok) throw IllegalStateException(resp.message ?: "Gagal memuat riwayat.")
                 preferencesStore.mergeRemoteRecords(resp.records)
                 resp.records

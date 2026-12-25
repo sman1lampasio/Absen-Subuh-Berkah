@@ -67,13 +67,17 @@ class AppsScriptClient {
     suspend fun fetchHistory(
         webAppUrl: String,
         apiSecret: String,
-        nip: String
+        nip: String,
+        deviceId: String = "",
+        deviceInfo: String = ""
     ): Result<HistoryResponse> = withContext(Dispatchers.IO) {
         executeGet(
             webAppUrl = webAppUrl,
             params = buildMap {
                 put("action", "history")
                 put("nip", nip)
+                if (deviceId.isNotBlank()) put("deviceId", deviceId.trim())
+                if (deviceInfo.isNotBlank()) put("deviceInfo", deviceInfo.trim())
                 if (apiSecret.isNotBlank()) put("apiKey", apiSecret.trim())
             },
             clazz = HistoryResponse::class.java
@@ -83,13 +87,37 @@ class AppsScriptClient {
     suspend fun fetchOfficeConfig(
         webAppUrl: String,
         apiSecret: String,
-        nip: String = ""
+        nip: String = "",
+        deviceId: String = "",
+        deviceInfo: String = ""
     ): Result<ConfigResponse> = withContext(Dispatchers.IO) {
         executeGet(
             webAppUrl = webAppUrl,
             params = buildMap {
                 put("action", "config")
                 if (nip.isNotBlank()) put("nip", nip.trim())
+                if (deviceId.isNotBlank()) put("deviceId", deviceId.trim())
+                if (deviceInfo.isNotBlank()) put("deviceInfo", deviceInfo.trim())
+                if (apiSecret.isNotBlank()) put("apiKey", apiSecret.trim())
+            },
+            clazz = ConfigResponse::class.java
+        )
+    }
+
+    suspend fun loginEmployee(
+        webAppUrl: String,
+        apiSecret: String,
+        nip: String,
+        deviceId: String,
+        deviceInfo: String
+    ): Result<ConfigResponse> = withContext(Dispatchers.IO) {
+        executeGet(
+            webAppUrl = webAppUrl,
+            params = buildMap {
+                put("action", "login")
+                put("nip", nip.trim())
+                if (deviceId.isNotBlank()) put("deviceId", deviceId.trim())
+                if (deviceInfo.isNotBlank()) put("deviceInfo", deviceInfo.trim())
                 if (apiSecret.isNotBlank()) put("apiKey", apiSecret.trim())
             },
             clazz = ConfigResponse::class.java

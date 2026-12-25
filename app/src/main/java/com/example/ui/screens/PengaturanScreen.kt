@@ -28,7 +28,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,10 +66,15 @@ import com.example.data.model.EmployeeProfile
 import com.example.data.model.OfficeGeofence
 import com.example.ui.ConnectionTestState
 import com.example.ui.HomeGpsState
+import com.example.ui.theme.CrimsonContainer
 import com.example.ui.theme.CrimsonError
+import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldVerified
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.NavyPrimary
+import com.example.ui.theme.OnCrimsonContainer
+import com.example.ui.theme.OnEmeraldContainer
+import com.example.util.DeviceIdentity
 import java.util.Locale
 
 @Composable
@@ -74,6 +83,7 @@ fun PengaturanScreen(
     geofence: OfficeGeofence,
     backendConfig: BackendConfig,
     gpsState: HomeGpsState,
+    deviceIdentity: DeviceIdentity,
     connectionTestState: ConnectionTestState,
     isPullingProfile: Boolean,
     onSaveBackendAndTest: (url: String, secret: String) -> Unit,
@@ -81,13 +91,15 @@ fun PengaturanScreen(
     onSaveGeofence: (OfficeGeofence, pushToSheets: Boolean) -> Unit,
     onPullConfigFromSheets: () -> Unit,
     onRefreshGps: () -> Unit,
-    onResetTestState: () -> Unit
+    onResetTestState: () -> Unit,
+    onLogout: () -> Unit
 ) {
     val context = LocalContext.current
 
     var scriptUrl by remember(backendConfig.appsScriptUrl) { mutableStateOf(backendConfig.appsScriptUrl) }
     var apiSecret by remember(backendConfig.apiSecret) { mutableStateOf(backendConfig.apiSecret) }
     var nip by remember(profile.nip) { mutableStateOf(profile.nip) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         onResetTestState()
@@ -455,6 +467,131 @@ fun PengaturanScreen(
                     }
                 }
             }
+
+            // 4. Device Info & Logout Card
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Smartphone, contentDescription = null, tint = NavyPrimary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Informasi Perangkat Terdaftar",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                color = if (geofence.deviceBound) EmeraldContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = if (geofence.deviceBound) "Terikat" else "Aktif",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (geofence.deviceBound) OnEmeraldContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_device_info_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = geofence.deviceInfo.ifBlank { deviceIdentity.deviceInfo },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "NIP Terikat: ${profile.nip}",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (geofence.deviceBoundAt.isNotBlank()) {
+                                    Text(
+                                        text = "Terdaftar sejak: ${geofence.deviceBoundAt}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NavyPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Setiap NIP hanya dapat login di 1 perangkat (HP). Jika ingin pindah perangkat, minta Administrator menekan menu Reset Perangkat di Dashboard.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Button(
+                            onClick = { showLogoutDialog = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CrimsonContainer,
+                                contentColor = OnCrimsonContainer
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_logout_button")
+                        ) {
+                            Icon(Icons.Default.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Keluar (Logout)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Keluar dari Akun?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Anda akan keluar dari sesi NIP ${profile.nip} dan kembali ke layar Login NIP. Perangkat ini tetap terikat hingga Admin melakukan Reset Perangkat di Dashboard."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonError),
+                    modifier = Modifier.testTag("settings_confirm_logout_button")
+                ) {
+                    Text("Keluar", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
     }
 }

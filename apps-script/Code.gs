@@ -46,7 +46,8 @@ function getOrCreateSheets() {
     pegawai = ss.insertSheet(SHEET_PEGAWAI);
     pegawai.appendRow([
       'nip', 'nama', 'jabatan', 'divisi', 'shift_mulai', 'shift_selesai', 'aktif',
-      'lokasi_nama', 'latitude', 'longitude', 'radius_meters', 'toleransi_menit', 'hari_kerja'
+      'lokasi_nama', 'latitude', 'longitude', 'radius_meters', 'toleransi_menit', 'hari_kerja',
+      'device_id', 'device_info', 'device_bound_at'
     ]);
     pegawai.setFrozenRows(1);
   } else {
@@ -455,13 +456,43 @@ function doGet(e) {
     }
 
     if (action === 'history') {
-      const nip = params.nip || '';
+      const nip = String(params.nip || '').trim();
+      if (nip && params.deviceId) {
+        const devCheck = verifyOrBindEmployeeDevice_(pegawai, nip, params.deviceId, params.deviceInfo || '', {}, false);
+        if (!devCheck.ok) return jsonResponse(devCheck);
+      }
       return jsonResponse(buildEmployeeHistory(absensi, nip));
     }
 
-    if (action === 'config') {
+    if (action === 'login') {
+      const nip = String(params.nip || '').trim();
+      const devId = String(params.deviceId || '').trim();
+      const devInfo = String(params.deviceInfo || '').trim();
+      if (!nip) return jsonResponse({ ok: false, message: 'NIP pegawai wajib diisi.' });
+      if (!devId) return jsonResponse({ ok: false, message: 'ID perangkat tidak terdeteksi.' });
+      const devCheck = verifyOrBindEmployeeDevice_(pegawai, nip, devId, devInfo, {
+        nama: params.nama || '',
+        jabatan: params.jabatan || '',
+        divisi: params.divisi || ''
+      }, false);
+      if (!devCheck.ok) return jsonResponse(devCheck);
       const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-      return jsonResponse({ ok: true, officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, params.nip || '', today, izin) });
+      const cfg = resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin);
+      return jsonResponse({
+        ok: true,
+        message: devCheck.bound ? 'Login berhasil. Perangkat ini kini terdaftar untuk NIP Anda.' : 'Login berhasil.',
+        officeConfig: cfg
+      });
+    }
+
+    if (action === 'config') {
+      const nip = String(params.nip || '').trim();
+      if (nip && params.deviceId) {
+        const devCheck = verifyOrBindEmployeeDevice_(pegawai, nip, params.deviceId, params.deviceInfo || '', {}, false);
+        if (!devCheck.ok) return jsonResponse(devCheck);
+      }
+      const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      return jsonResponse({ ok: true, officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin) });
     }
 
     if (action === 'employees') {
@@ -490,6 +521,23 @@ function doPost(e) {
     const action = body.action || 'checkin';
     const { absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
 
+    if (action === 'login') {
+      const nip = String(body.nip || '').trim();
+      const devId = String(body.deviceId || '').trim();
+      const devInfo = String(body.deviceInfo || '').trim();
+      if (!nip) return jsonResponse({ ok: false, message: 'NIP pegawai wajib diisi.' });
+      if (!devId) return jsonResponse({ ok: false, message: 'ID perangkat tidak terdeteksi.' });
+      const devCheck = verifyOrBindEmployeeDevice_(pegawai, nip, devId, devInfo, body, false);
+      if (!devCheck.ok) return jsonResponse(devCheck);
+      const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      const cfg = resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin);
+      return jsonResponse({
+        ok: true,
+        message: devCheck.bound ? 'Login berhasil. Perangkat ini kini terdaftar untuk NIP Anda.' : 'Login berhasil.',
+        officeConfig: cfg
+      });
+    }
+
     if (action === 'checkin' || action === 'checkout') {
       const id = body.id || Utilities.getUuid();
       const tz = Session.getScriptTimeZone();
@@ -514,6 +562,10 @@ function doPost(e) {
       const lock = LockService.getScriptLock();
       const gotLock = lock ? lock.tryLock(10000) : false;
       try {
+        if (cleanNip && cleanNip !== '-' && body.deviceId) {
+          const devCheck = verifyOrBindEmployeeDevice_(pegawai, cleanNip, body.deviceId, body.deviceInfo || '', body, true);
+          if (!devCheck.ok) return jsonResponse(devCheck);
+        }
         const dup = findExistingAttendance_(absensi, cleanNip, dateStr, tipe);
         if (dup) {
           const lbl = tipe === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk';
@@ -620,6 +672,19 @@ function doPost(e) {
       return jsonResponse({
         ok: true,
         message: del.message,
+        employees: listEmployees_(pegawai, readOfficeConfig(pengaturan))
+      });
+    }
+
+    if (action === 'reset_device') {
+      if (!isAdminRestAuthorized_(body.adminToken || '', body.apiKey || '')) {
+        return jsonResponse({ ok: false, requiresAuth: true, message: 'Login admin diperlukan.' });
+      }
+      const rst = resetEmployeeDevice_(pegawai, body.nip || '');
+      if (!rst.ok) return jsonResponse(rst);
+      return jsonResponse({
+        ok: true,
+        message: rst.message,
         employees: listEmployees_(pegawai, readOfficeConfig(pengaturan))
       });
     }
@@ -777,6 +842,21 @@ function webDeleteEmployee(payload) {
   };
 }
 
+function webResetEmployeeDevice(payload) {
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { pegawai, pengaturan } = getOrCreateSheets();
+  const res = resetEmployeeDevice_(pegawai, payload && payload.nip ? payload.nip : '');
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    message: res.message,
+    employees: listEmployees_(pegawai, readOfficeConfig(pengaturan))
+  };
+}
+
 function webGetLeaves(authArg) {
   const auth = extractAuthPair_(authArg);
   if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
@@ -808,17 +888,45 @@ function webDeleteLeave(payload) {
   return { ok: true, message: res.message, leaves: listLeaves_(izin) };
 }
 
-function webGetPegawaiConfig(apiKey, nip) {
-  if (!validateApiKey(apiKey)) {
+function webPegawaiLogin(payload) {
+  const p = payload || {};
+  if (!validateApiKey(p.apiKey || '')) {
     return { ok: false, requiresAuth: true, message: 'API Secret tidak valid.' };
   }
+  const nip = String(p.nip || '').trim();
+  const devId = String(p.deviceId || '').trim();
+  const devInfo = String(p.deviceInfo || '').trim();
+  if (!nip) return { ok: false, message: 'NIP pegawai wajib diisi.' };
+  if (!devId) return { ok: false, message: 'ID perangkat tidak terdeteksi.' };
   const { ss, pegawai, pengaturan, izin } = getOrCreateSheets();
+  const devCheck = verifyOrBindEmployeeDevice_(pegawai, nip, devId, devInfo, p, false);
+  if (!devCheck.ok) return devCheck;
   const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   return {
     ok: true,
     requiresAuth: isApiSecretRequired(),
     spreadsheetName: ss.getName(),
-    officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, nip || '', today, izin)
+    message: devCheck.bound ? 'Login berhasil. Perangkat ini kini terdaftar untuk NIP Anda.' : 'Login berhasil.',
+    officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, nip, today, izin)
+  };
+}
+
+function webGetPegawaiConfig(apiKey, nip, deviceId, deviceInfo) {
+  if (!validateApiKey(apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'API Secret tidak valid.' };
+  }
+  const { ss, pegawai, pengaturan, izin } = getOrCreateSheets();
+  const cleanNip = String(nip || '').trim();
+  if (cleanNip && deviceId) {
+    const devCheck = verifyOrBindEmployeeDevice_(pegawai, cleanNip, deviceId, deviceInfo || '', {}, false);
+    if (!devCheck.ok) return devCheck;
+  }
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return {
+    ok: true,
+    requiresAuth: isApiSecretRequired(),
+    spreadsheetName: ss.getName(),
+    officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, today, izin)
   };
 }
 
@@ -826,8 +934,13 @@ function webGetPegawaiHistory(params) {
   if (!validateApiKey(params && params.apiKey)) {
     return { ok: false, message: 'API Secret tidak valid.' };
   }
-  const { absensi } = getOrCreateSheets();
-  return buildEmployeeHistory(absensi, (params && params.nip) ? params.nip : '');
+  const { absensi, pegawai } = getOrCreateSheets();
+  const cleanNip = String((params && params.nip) ? params.nip : '').trim();
+  if (cleanNip && params && params.deviceId) {
+    const devCheck = verifyOrBindEmployeeDevice_(pegawai, cleanNip, params.deviceId, params.deviceInfo || '', {}, false);
+    if (!devCheck.ok) return devCheck;
+  }
+  return buildEmployeeHistory(absensi, cleanNip);
 }
 
 function webSubmitAttendance(body) {
@@ -859,6 +972,10 @@ function webSubmitAttendance(body) {
     const lock = LockService.getScriptLock();
     const gotLock = lock ? lock.tryLock(10000) : false;
     try {
+      if (cleanNip && cleanNip !== '-' && body.deviceId) {
+        const devCheck = verifyOrBindEmployeeDevice_(pegawai, cleanNip, body.deviceId, body.deviceInfo || '', body, true);
+        if (!devCheck.ok) return devCheck;
+      }
       const dup = findExistingAttendance_(absensi, cleanNip, dateStr, tipe);
       if (dup) {
         const lbl = tipe === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk';
@@ -958,16 +1075,105 @@ function saveSelfieToDrive(base64Data, nip, dateStr, tipe) {
 function ensurePegawaiHeaders_(pegawaiSheet) {
   const expected = [
     'nip', 'nama', 'jabatan', 'divisi', 'shift_mulai', 'shift_selesai', 'aktif',
-    'lokasi_nama', 'latitude', 'longitude', 'radius_meters', 'toleransi_menit', 'hari_kerja'
+    'lokasi_nama', 'latitude', 'longitude', 'radius_meters', 'toleransi_menit', 'hari_kerja',
+    'device_id', 'device_info', 'device_bound_at'
   ];
   const lastCol = Math.max(1, pegawaiSheet.getLastColumn());
-  if (lastCol < expected.length) {
-    const existing = pegawaiSheet.getRange(1, 1, 1, lastCol).getValues()[0];
-    for (let i = 0; i < expected.length; i++) {
-      if (!existing[i] || String(existing[i]).trim() === '') {
-        pegawaiSheet.getRange(1, i + 1).setValue(expected[i]);
+  const readCols = Math.max(lastCol, 1);
+  const existing = pegawaiSheet.getRange(1, 1, 1, readCols).getValues()[0];
+  for (let i = 0; i < expected.length; i++) {
+    if (!existing[i] || String(existing[i]).trim() === '') {
+      pegawaiSheet.getRange(1, i + 1).setValue(expected[i]);
+    }
+  }
+}
+
+function verifyOrBindEmployeeDevice_(pegawaiSheet, nip, deviceId, deviceInfo, profileFallback, skipLock) {
+  const cleanNip = String(nip || '').trim();
+  const cleanDevId = String(deviceId || '').trim();
+  const cleanDevInfo = String(deviceInfo || 'Perangkat tidak dikenal').trim().slice(0, 120);
+  if (!cleanNip || cleanNip === '-' || !cleanDevId) {
+    return { ok: true, skipped: true };
+  }
+  const lock = skipLock ? null : LockService.getScriptLock();
+  const gotLock = lock ? lock.tryLock(10000) : false;
+  try {
+    ensurePegawaiHeaders_(pegawaiSheet);
+    const rows = pegawaiSheet.getDataRange().getDisplayValues();
+    let targetRow = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === cleanNip) {
+        targetRow = i + 1;
+        break;
       }
     }
+    const tz = Session.getScriptTimeZone() || 'Asia/Makassar';
+    const nowStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm:ss');
+    if (targetRow === -1) {
+      const fb = profileFallback || {};
+      const nr = pegawaiSheet.getLastRow() + 1;
+      pegawaiSheet.getRange(nr, 1).setNumberFormat('@');
+      pegawaiSheet.getRange(nr, 5, 1, 2).setNumberFormat('@');
+      pegawaiSheet.getRange(nr, 14, 1, 3).setNumberFormat('@');
+      pegawaiSheet.getRange(nr, 1, 1, 16).setValues([[
+        cleanNip,
+        String(fb.nama || 'Pegawai').trim() || 'Pegawai',
+        String(fb.jabatan || 'Polisi Pamong Praja').trim() || 'Polisi Pamong Praja',
+        String(fb.divisi || 'Satpol PP Prov. Sulteng').trim() || 'Satpol PP Prov. Sulteng',
+        '', '', 'YA', '', '', '', '', '', '',
+        cleanDevId, cleanDevInfo, nowStr
+      ]]);
+      return { ok: true, bound: true, created: true, deviceBound: true, deviceInfo: cleanDevInfo, deviceBoundAt: nowStr };
+    }
+    const rowData = rows[targetRow - 1];
+    const boundId = String(rowData[13] || '').trim();
+    const boundInfo = String(rowData[14] || '').trim();
+    const boundAt = String(rowData[15] || '').trim();
+    if (!boundId) {
+      pegawaiSheet.getRange(targetRow, 14, 1, 3).setNumberFormat('@');
+      pegawaiSheet.getRange(targetRow, 14, 1, 3).setValues([[cleanDevId, cleanDevInfo, nowStr]]);
+      return { ok: true, bound: true, deviceBound: true, deviceInfo: cleanDevInfo, deviceBoundAt: nowStr };
+    }
+    if (boundId === cleanDevId) {
+      if (cleanDevInfo && cleanDevInfo !== boundInfo) {
+        pegawaiSheet.getRange(targetRow, 15).setNumberFormat('@');
+        pegawaiSheet.getRange(targetRow, 15).setValue(cleanDevInfo);
+      }
+      return { ok: true, bound: false, deviceBound: true, deviceInfo: cleanDevInfo || boundInfo, deviceBoundAt: boundAt };
+    }
+    const shownDev = boundInfo || 'HP lain';
+    return {
+      ok: false,
+      deviceMismatch: true,
+      boundDeviceInfo: shownDev,
+      message: 'NIP ini sudah terdaftar di perangkat lain (' + shownDev + '). Hubungi Admin untuk Reset Perangkat di Dashboard.'
+    };
+  } finally {
+    if (gotLock && lock) lock.releaseLock();
+  }
+}
+
+function resetEmployeeDevice_(pegawaiSheet, nip) {
+  const cleanNip = String(nip || '').trim();
+  if (!cleanNip) return { ok: false, message: 'NIP pegawai tidak valid.' };
+  const lock = LockService.getScriptLock();
+  const gotLock = lock ? lock.tryLock(10000) : false;
+  try {
+    ensurePegawaiHeaders_(pegawaiSheet);
+    const rows = pegawaiSheet.getDataRange().getDisplayValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === cleanNip) {
+        const nama = String(rows[i][1] || cleanNip).trim();
+        pegawaiSheet.getRange(i + 1, 14, 1, 3).setValues([['', '', '']]);
+        return {
+          ok: true,
+          message: 'Perangkat untuk ' + nama + ' (NIP ' + cleanNip + ') berhasil direset. Pegawai kini dapat login di perangkat baru.'
+        };
+      }
+    }
+    return { ok: false, message: 'Pegawai dengan NIP ' + cleanNip + ' tidak ditemukan.' };
+  } finally {
+    if (gotLock && lock) lock.releaseLock();
   }
 }
 
@@ -999,6 +1205,9 @@ function listEmployees_(pegawaiSheet, globalCfg) {
     const tolRaw = String(r[11] || '').trim();
     const tol = tolRaw !== '' ? Number(tolRaw) : null;
     const workDays = String(r[12] || '').trim();
+    const devId = String(r[13] || '').trim();
+    const devInfo = String(r[14] || '').trim();
+    const devBoundAt = String(r[15] || '').trim();
     const hasCustomLoc = isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0);
     const hasCustomShift = Boolean(shiftStart || shiftEnd || tol !== null || workDays);
     out.push({
@@ -1020,7 +1229,11 @@ function listEmployees_(pegawaiSheet, globalCfg) {
       effectiveOfficeName: locName ? normalizeOfficeName_(locName, globalCfg.officeName) : globalCfg.officeName,
       effectiveRadius: (isFinite(rad) && rad >= 10) ? Math.round(rad) : globalCfg.radiusMeters,
       effectiveShiftStart: shiftStart || globalCfg.workStart,
-      effectiveShiftEnd: shiftEnd || globalCfg.workEnd
+      effectiveShiftEnd: shiftEnd || globalCfg.workEnd,
+      deviceBound: Boolean(devId),
+      deviceInfo: devInfo,
+      deviceBoundAt: devBoundAt,
+      deviceIdShort: devId ? (devId.slice(0, 6) + '...' + devId.slice(-4)) : ''
     });
   }
   out.sort(function (a, b) { return a.nama.localeCompare(b.nama); });
@@ -1136,7 +1349,10 @@ function resolveEmployeeConfig_(pegawaiSheet, pengaturanSheet, nip, dateStr, izi
     assignmentStart: '',
     assignmentEnd: '',
     allowAnyLocation: false,
-    isOnLeave: false
+    isOnLeave: false,
+    deviceBound: false,
+    deviceInfo: '',
+    deviceBoundAt: ''
   });
   if (cleanNip) {
     const emps = listEmployees_(pegawaiSheet, base);
@@ -1158,6 +1374,9 @@ function resolveEmployeeConfig_(pegawaiSheet, pengaturanSheet, nip, dateStr, izi
         result.workDays = e.workDays ? e.workDays : base.workDays;
         result.isCustomLocation = e.hasCustomLocation;
         result.isCustomShift = e.hasCustomShift;
+        result.deviceBound = Boolean(e.deviceBound);
+        result.deviceInfo = String(e.deviceInfo || '');
+        result.deviceBoundAt = String(e.deviceBoundAt || '');
         break;
       }
     }
@@ -1224,6 +1443,7 @@ function upsertEmployee_(pegawaiSheet, body) {
   }
   pegawaiSheet.getRange(targetRow, 1).setNumberFormat('@');
   pegawaiSheet.getRange(targetRow, 5, 1, 2).setNumberFormat('@');
+  // Tulis hanya kolom 1..13 agar binding perangkat (kolom 14..16) tidak terhapus saat edit pegawai.
   pegawaiSheet.getRange(targetRow, 1, 1, rowVals.length).setValues([rowVals]);
   return {
     ok: true,
@@ -1807,7 +2027,7 @@ function buildAdminHtml_() {
     '<div class="login-field" id="loginSecretWrap" style="display:none"><label class="field">API Secret</label><input type="password" id="loginApiSecret" placeholder="Masukkan API_SECRET Apps Script"></div>',
     '<button type="submit" class="btn btn-primary" id="loginSubmitBtn" style="width:100%;padding:13px;margin-top:6px;font-size:14px">Masuk Dashboard</button>',
     '</form>',
-    '<div class="login-footer"><a href="?page=pegawai" target="_top">Buka Mode Presensi Pegawai (Tanpa Login) &rarr;</a></div>',
+    '<div class="login-footer"><a href="?page=pegawai" target="_top">Buka Mode Presensi Pegawai (Login NIP) &rarr;</a></div>',
     '</div></div>',
     /* APP SHELL */
     '<div id="appShell"><div class="app-layout">',
@@ -1821,6 +2041,7 @@ function buildAdminHtml_() {
     '<nav class="side-nav">',
     '<button class="nav-item active" data-tab="laporan" onclick="switchTab(\'laporan\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>Dashboard &amp; Laporan</button>',
     '<button class="nav-item" data-tab="pegawai" onclick="switchTab(\'pegawai\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Data Pegawai</button>',
+    '<button class="nav-item" data-tab="perangkat" onclick="switchTab(\'perangkat\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>Perangkat &amp; Reset</button>',
     '<button class="nav-item" data-tab="izin" onclick="switchTab(\'izin\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Cuti &amp; Dinas Luar</button>',
     '<button class="nav-item" data-tab="waktu" onclick="switchTab(\'waktu\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>Atur Waktu Absensi</button>',
     '<button class="nav-item" data-tab="lokasi" onclick="switchTab(\'lokasi\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Lokasi Geofence</button>',
@@ -1878,7 +2099,20 @@ function buildAdminHtml_() {
     '<div class="card"><div class="card-title"><span>Daftar Pegawai &amp; Penugasan Pos</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge b-navy mono" id="empCountLabel">0 pegawai</span><button class="btn btn-outline btn-sm" onclick="loadEmployees()">Muat Ulang</button><button class="btn btn-primary btn-sm" onclick="openEmpModal()"><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Tambah Data Pegawai</button></div></div>',
     '<div class="search-bar"><div class="search-input-wrap"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="empSearch" placeholder="Cari nama, NIP, unit, atau nama pos jaga..." oninput="renderEmployees()"></div>',
     '<div class="filter-pills" id="empFilterPills"><button class="pill-btn active" onclick="setEmpFilter(\'ALL\',this)">Semua</button><button class="pill-btn" onclick="setEmpFilter(\'AKTIF\',this)">Aktif</button><button class="pill-btn" onclick="setEmpFilter(\'LOC\',this)">Lokasi Khusus</button><button class="pill-btn" onclick="setEmpFilter(\'SHIFT\',this)">Jam Khusus</button></div></div>',
-    '<div class="table-wrap"><table><thead><tr><th>Pegawai &amp; NIP</th><th>Jam Dinas</th><th>Lokasi Absen / Pos</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead><tbody id="empBody"><tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">Memuat data pegawai...</td></tr></tbody></table></div></div></div>',
+    '<div class="table-wrap"><table><thead><tr><th>Pegawai &amp; NIP</th><th>Jam Dinas</th><th>Lokasi Absen / Pos</th><th>Perangkat (HP)</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead><tbody id="empBody"><tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted)">Memuat data pegawai...</td></tr></tbody></table></div></div></div>',
+    /* TAB 2B: PERANGKAT & RESET (1 NIP = 1 HP) */
+    '<div id="tab-perangkat" class="panel">',
+    '<div class="kpi-grid">',
+    '<div class="kpi-card hero"><div class="kpi-top"><div class="kpi-label">Total Pegawai</div><div class="kpi-ico gold"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div></div><div class="kpi-val" id="dkTotal">0</div><div class="kpi-sub">Aturan 1 NIP = 1 perangkat</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Perangkat Terikat</div><div class="kpi-ico emerald"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div></div><div class="kpi-val c-emerald" id="dkBound">0</div><div class="kpi-sub">Sudah login &amp; terkunci</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Belum Login</div><div class="kpi-ico amber"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div></div><div class="kpi-val c-amber" id="dkUnbound">0</div><div class="kpi-sub">Siap daftar HP baru</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Kebijakan Login</div><div class="kpi-ico indigo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div></div><div class="kpi-val c-indigo" style="font-size:21px">1 NIP / 1 HP</div><div class="kpi-sub">Reset hanya oleh Admin</div></div>',
+    '</div>',
+    '<div class="card"><div class="card-title"><span>Manajemen Perangkat Pegawai &amp; Reset HP</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge b-navy mono" id="devCountLabel">0 pegawai</span><button class="btn btn-outline btn-sm" onclick="loadEmployees()">Muat Ulang</button></div></div>',
+    '<p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Setiap NIP hanya dapat login pada 1 perangkat (HP). Jika pegawai ganti HP atau tidak bisa login, klik <b>Reset Perangkat</b> agar pegawai dapat login di perangkat baru.</p>',
+    '<div class="search-bar"><div class="search-input-wrap"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="devSearch" placeholder="Cari nama, NIP, atau jenis HP..." oninput="renderDevices()"></div>',
+    '<div class="filter-pills" id="devFilterPills"><button class="pill-btn active" onclick="setDevFilter(\'ALL\',this)">Semua</button><button class="pill-btn" onclick="setDevFilter(\'BOUND\',this)">Terikat</button><button class="pill-btn" onclick="setDevFilter(\'UNBOUND\',this)">Belum Terikat</button></div></div>',
+    '<div class="table-wrap"><table><thead><tr><th>Pegawai &amp; NIP</th><th>Status Perangkat</th><th>Informasi Perangkat (HP)</th><th>Waktu Terdaftar</th><th style="text-align:right">Aksi</th></tr></thead><tbody id="devBody"><tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">Memuat data perangkat...</td></tr></tbody></table></div></div></div>',
     /* TAB 3: CUTI & DINAS LUAR */
     '<div id="tab-izin" class="panel">',
     '<div class="kpi-grid">',
@@ -1929,7 +2163,10 @@ function buildAdminHtml_() {
     '<div><label class="field">Longitude</label><input type="number" step="0.000001" id="empLng" placeholder="119.878073"></div>',
     '</div>',
     '<div class="btn-row"><button type="button" class="btn btn-outline btn-sm" onclick="useEmpBrowserGps()">Gunakan GPS Saat Ini</button><button type="button" class="btn btn-outline btn-sm" onclick="copyGlobalLocationToEmp()">Salin Lokasi Kantor Utama</button><button type="button" class="btn btn-outline btn-sm" onclick="previewEmpMap()">Lihat di Google Maps</button></div>',
-    '</div></div>',
+    '</div>',
+    '<div class="form-section" id="empDeviceSec" style="display:none"><div class="form-sec-head"><div class="form-sec-ico"><svg class="ico" style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div><div><div class="form-sec-title">Perangkat Login Terdaftar (1 NIP = 1 HP)</div><div class="form-sec-hint">Reset jika pegawai berganti perangkat HP.</div></div></div>',
+    '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px"><div><div id="empDevStatus" style="font-size:13px;font-weight:700;color:var(--text)">Belum terikat perangkat</div><div id="empDevMeta" style="font-size:11.5px;color:var(--muted);margin-top:2px">-</div></div><button type="button" class="btn btn-danger btn-sm" id="empResetDevBtn" onclick="resetDeviceFromModal()">Reset Perangkat</button></div></div>',
+    '</div>',
     '<div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeEmpModal()">Batal</button><button type="button" class="btn btn-primary" id="empSaveBtn" onclick="saveEmployee()">Simpan Data Pegawai</button></div>',
     '</div></div>',
     /* MODAL: TAMBAH / EDIT CUTI & DINAS LUAR */
@@ -1958,8 +2195,8 @@ function buildAdminHtml_() {
     '<div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeAccountModal()">Tutup</button><button type="button" class="btn btn-primary" onclick="submitChangePassword()">Simpan Perubahan</button></div>',
     '</div></div>',
     '<script>',
-    'var NEUTRAL_RECORDS=[],EMPLOYEES=[],LEAVES=[],EMP_FILTER="ALL",TODAY_STR="",GLOBAL_CFG={},ADMIN_TOKEN="",ADMIN_USER="",NEEDS_SETUP=' + (needsSetup ? 'true' : 'false') + ',REQ_API_SECRET=' + (reqApiSecret ? 'true' : 'false') + ',SESS_KEY="b_integ_adm_token",G=function(i){return document.getElementById(i)};',
-    'var PAGE_META={laporan:{title:"Overview Presensi",sub:"Pantau kehadiran, tren harian, dan cetak laporan pegawai."},pegawai:{title:"Data Pegawai",sub:"Kelola pegawai, jadwal shift khusus, dan titik pos jaga."},izin:{title:"Cuti & Dinas Luar",sub:"Atur izin cuti dan penugasan dinas luar bebas lokasi."},waktu:{title:"Atur Waktu Absensi",sub:"Konfigurasi jam masuk, jam pulang, dan toleransi kantor."},lokasi:{title:"Lokasi Geofence",sub:"Tentukan koordinat dan radius GPS kantor utama."}};',
+    'var NEUTRAL_RECORDS=[],EMPLOYEES=[],LEAVES=[],EMP_FILTER="ALL",DEV_FILTER="ALL",TODAY_STR="",GLOBAL_CFG={},ADMIN_TOKEN="",ADMIN_USER="",NEEDS_SETUP=' + (needsSetup ? 'true' : 'false') + ',REQ_API_SECRET=' + (reqApiSecret ? 'true' : 'false') + ',SESS_KEY="b_integ_adm_token",G=function(i){return document.getElementById(i)};',
+    'var PAGE_META={laporan:{title:"Overview Presensi",sub:"Pantau kehadiran, tren harian, dan cetak laporan pegawai."},pegawai:{title:"Data Pegawai",sub:"Kelola pegawai, jadwal shift khusus, dan titik pos jaga."},perangkat:{title:"Perangkat & Reset",sub:"Pantau perangkat (HP) terdaftar dan reset kunci 1 NIP = 1 HP."},izin:{title:"Cuti & Dinas Luar",sub:"Atur izin cuti dan penugasan dinas luar bebas lokasi."},waktu:{title:"Atur Waktu Absensi",sub:"Konfigurasi jam masuk, jam pulang, dan toleransi kantor."},lokasi:{title:"Lokasi Geofence",sub:"Tentukan koordinat dan radius GPS kantor utama."}};',
     'window.addEventListener("DOMContentLoaded",function(){try{ADMIN_TOKEN=sessionStorage.getItem(SESS_KEY)||"";}catch(e){}updateLoginModeUi();if(ADMIN_TOKEN){initPortal(true);}else{showLoginScreen("");}});',
     'document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){closeEmpModal();closeLeaveModal();closeAccountModal();toggleSidebar(false);}});',
     'function toggleSidebar(open){G("sidebar").classList.toggle("open",!!open);G("sidebarScrim").classList.toggle("open",!!open);}',
@@ -1973,11 +2210,11 @@ function buildAdminHtml_() {
     'function closeAccountModal(){G("accountModal").classList.remove("open");}',
     'function submitChangePassword(){var eb=G("accErr");eb.style.display="none";google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){eb.textContent=(res&&res.message)||"Gagal memperbarui akun.";eb.style.display="block";if(res&&res.requiresAuth)handleSessionExpired();return;}ADMIN_TOKEN=res.token;setAdminName(res.username);try{sessionStorage.setItem(SESS_KEY,ADMIN_TOKEN);}catch(e){}closeAccountModal();showToast(res.message,true);}).withFailureHandler(function(err){eb.textContent="Error: "+err.message;eb.style.display="block";}).webChangeAdminPassword({adminToken:ADMIN_TOKEN,oldPassword:G("accOldPass").value,newUsername:G("accNewUser").value.trim(),newPassword:G("accNewPass").value});}',
     'function handleSessionExpired(){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}closeEmpModal();closeLeaveModal();closeAccountModal();showLoginScreen("Sesi login Anda telah berakhir. Silakan masuk kembali.");}',
-    'function initPortal(silentFail){google.script.run.withSuccessHandler(function(res){if(!res){showLoginScreen(silentFail?"":"Gagal membaca respons dashboard dari server. Coba refresh atau Deploy versi baru di Apps Script.");return;}if(!res.ok){if(res.needsSetup)NEEDS_SETUP=true;if(res.requiresAuth){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}}showLoginScreen(silentFail?"":(res.message||"Silakan login kembali."));return;}G("loginPass").value="";G("loginScreen").style.display="none";G("appShell").style.display="block";setAdminName(res.adminUsername||ADMIN_USER||"admin");TODAY_STR=res.today||"";G("ssName").textContent="Halo "+ADMIN_USER+", database: "+res.spreadsheetName;G("fStart").value=res.today;G("fEnd").value=res.today;G("lvStart").value=res.today;G("lvEnd").value=res.today;GLOBAL_CFG=res.config||{};applyConfigToUi(res.config);populateDivisions(res.divisions||[]);renderReport(res.summary,res.records);EMPLOYEES=res.employees||[];renderEmployees();populateLeaveEmpSelect();LEAVES=res.leaves||[];renderLeaves();}).withFailureHandler(function(err){showLoginScreen("Error: "+err.message);}).webGetInitialData({adminToken:ADMIN_TOKEN});}',
+    'function initPortal(silentFail){google.script.run.withSuccessHandler(function(res){if(!res){showLoginScreen(silentFail?"":"Gagal membaca respons dashboard dari server. Coba refresh atau Deploy versi baru di Apps Script.");return;}if(!res.ok){if(res.needsSetup)NEEDS_SETUP=true;if(res.requiresAuth){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}}showLoginScreen(silentFail?"":(res.message||"Silakan login kembali."));return;}G("loginPass").value="";G("loginScreen").style.display="none";G("appShell").style.display="block";setAdminName(res.adminUsername||ADMIN_USER||"admin");TODAY_STR=res.today||"";G("ssName").textContent="Halo "+ADMIN_USER+", database: "+res.spreadsheetName;G("fStart").value=res.today;G("fEnd").value=res.today;G("lvStart").value=res.today;G("lvEnd").value=res.today;GLOBAL_CFG=res.config||{};applyConfigToUi(res.config);populateDivisions(res.divisions||[]);renderReport(res.summary,res.records);EMPLOYEES=res.employees||[];renderEmployees();renderDevices();populateLeaveEmpSelect();LEAVES=res.leaves||[];renderLeaves();}).withFailureHandler(function(err){showLoginScreen("Error: "+err.message);}).webGetInitialData({adminToken:ADMIN_TOKEN});}',
     'function fmtHM(v,fb){var m=String(v||"").match(/\\b(\\d{1,2})[:.](\\d{2})\\b/);if(!m)return fb;return String(Number(m[1])).padStart(2,"0")+":"+m[2];}',
     'function applyConfigToUi(cfg){if(!cfg)return;GLOBAL_CFG=cfg;var ws=fmtHM(cfg.workStart,"08:00"),we=fmtHM(cfg.workEnd,"16:00");G("officeBadge").textContent=cfg.officeName+" ("+ws+" – "+we+")";G("cfgWorkStart").value=ws;G("cfgWorkEnd").value=we;G("cfgTolerance").value=cfg.lateToleranceMinutes!=null?cfg.lateToleranceMinutes:15;G("cfgWorkDays").value=cfg.workDays||"Senin - Jumat";G("cfgOfficeName").value=cfg.officeName||"Kantor Satpol PP Prov. Sulteng";G("cfgRadius").value=cfg.radiusMeters||100;G("cfgLat").value=cfg.latitude||-0.897553;G("cfgLng").value=cfg.longitude||119.878073;}',
     'function populateDivisions(divs){var sel=G("fDiv");sel.innerHTML="<option value=\\"ALL\\">Semua Unit</option>";divs.forEach(function(d){var opt=document.createElement("option");opt.value=d;opt.textContent=d;sel.appendChild(opt);});}',
-    'function switchTab(id,btn){document.querySelectorAll(".panel").forEach(function(p){p.classList.remove("active");});document.querySelectorAll(".nav-item[data-tab]").forEach(function(b){b.classList.remove("active");});G("tab-"+id).classList.add("active");if(btn)btn.classList.add("active");var meta=PAGE_META[id];if(meta){G("pageTitle").textContent=meta.title;G("ssName").textContent=meta.sub;}G("hdrExportBtn").style.display=id==="laporan"?"inline-flex":"none";G("hdrAddEmpBtn").style.display=id==="pegawai"?"inline-flex":"none";G("hdrAddLeaveBtn").style.display=id==="izin"?"inline-flex":"none";toggleSidebar(false);if(id==="pegawai")renderEmployees();if(id==="izin"){populateLeaveEmpSelect();renderLeaves();}}',
+    'function switchTab(id,btn){document.querySelectorAll(".panel").forEach(function(p){p.classList.remove("active");});document.querySelectorAll(".nav-item[data-tab]").forEach(function(b){b.classList.remove("active");});G("tab-"+id).classList.add("active");if(btn)btn.classList.add("active");var meta=PAGE_META[id];if(meta){G("pageTitle").textContent=meta.title;G("ssName").textContent=meta.sub;}G("hdrExportBtn").style.display=id==="laporan"?"inline-flex":"none";G("hdrAddEmpBtn").style.display=id==="pegawai"?"inline-flex":"none";G("hdrAddLeaveBtn").style.display=id==="izin"?"inline-flex":"none";toggleSidebar(false);if(id==="pegawai")renderEmployees();if(id==="perangkat")renderDevices();if(id==="izin"){populateLeaveEmpSelect();renderLeaves();}}',
     /* CUTI & DINAS LUAR */
     'function populateLeaveEmpSelect(){var sel=G("lvEmpSel");if(!sel)return;sel.innerHTML="<option value=\\"\\">-- Pilih atau isi NIP manual --</option>"+EMPLOYEES.map(function(e){return "<option value=\\""+esc(e.nip)+"\\">"+esc(e.nama)+" ("+esc(e.nip)+")</option>";}).join("");}',
     'function onSelectLeaveEmp(){var nip=G("lvEmpSel").value;if(!nip)return;for(var i=0;i<EMPLOYEES.length;i++){if(EMPLOYEES[i].nip===nip){G("lvNip").value=EMPLOYEES[i].nip;G("lvNama").value=EMPLOYEES[i].nama;break;}}}',
@@ -1993,12 +2230,16 @@ function buildAdminHtml_() {
     'function setEmpFilter(f,btn){EMP_FILTER=f;document.querySelectorAll("#empFilterPills .pill-btn").forEach(function(b){b.classList.remove("active");});if(btn)btn.classList.add("active");renderEmployees();}',
     'function openEmpModal(){resetEmpForm();G("empModal").classList.add("open");setTimeout(function(){G("empNip").focus();},80);}',
     'function closeEmpModal(){G("empModal").classList.remove("open");}',
-    'function loadEmployees(){google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat pegawai",false);return;}EMPLOYEES=res.employees||[];renderEmployees();}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetEmployees({adminToken:ADMIN_TOKEN});}',
-    'function renderEmployees(){var tot=EMPLOYEES.length,act=0,cl=0,cs=0;EMPLOYEES.forEach(function(e){if(e.aktif)act++;if(e.hasCustomLocation)cl++;if(e.hasCustomShift)cs++;});G("ekTotal").textContent=tot;G("ekActive").textContent=act;G("ekCustomLoc").textContent=cl;G("ekCustomShift").textContent=cs;var q=(G("empSearch").value||"").toLowerCase().trim();var list=EMPLOYEES.filter(function(e){if(EMP_FILTER==="AKTIF"&&!e.aktif)return false;if(EMP_FILTER==="LOC"&&!e.hasCustomLocation)return false;if(EMP_FILTER==="SHIFT"&&!e.hasCustomShift)return false;if(!q)return true;return (e.nip+" "+e.nama+" "+e.jabatan+" "+e.divisi+" "+e.effectiveOfficeName).toLowerCase().indexOf(q)!==-1;});G("empCountLabel").textContent=list.length+" pegawai";var tb=G("empBody");if(!list.length){tb.innerHTML="<tr><td colspan=\\"5\\"><div class=\\"empty-state\\"><div class=\\"empty-ico\\"><svg class=\\"ico\\" viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><path d=\\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\\"/><circle cx=\\"9\\" cy=\\"7\\" r=\\"4\\"/></svg></div><div style=\\"font-weight:700;color:var(--text)\\">"+(tot?"Tidak ada pegawai sesuai filter":"Belum ada data pegawai")+"</div><div style=\\"font-size:12px;margin:4px 0 12px\\">"+(tot?"Ubah kata kunci pencarian atau pilih filter lain.":"Klik Tambah Data Pegawai untuk mendaftarkan pegawai & pos jaga.")+"</div>"+(tot?"":"<button class=\\"btn btn-primary btn-sm\\" onclick=\\"openEmpModal()\\">+ Tambah Data Pegawai</button>")+"</div></td></tr>";return;}tb.innerHTML=list.map(function(e){var ws=fmtHM(e.effectiveShiftStart,fmtHM(GLOBAL_CFG.workStart,"08:00"));var we=fmtHM(e.effectiveShiftEnd,fmtHM(GLOBAL_CFG.workEnd,"16:00"));var shBadge=e.hasCustomShift?"<span class=\\"badge b-late\\">Khusus</span>":"<span class=\\"badge b-navy\\">Default</span>";var lcBadge=e.hasCustomLocation?"<span class=\\"badge b-late\\">Khusus</span>":"<span class=\\"badge b-navy\\">Kantor</span>";var mapLink=(e.hasCustomLocation&&e.latitude!=null)?" <a href=\\"https://maps.google.com/?q="+e.latitude+","+e.longitude+"\\" target=\\"_blank\\" style=\\"font-size:11px;color:var(--navy-mid);font-weight:700;text-decoration:none\\">Maps &nearr;</a>":"";var stBadge=e.aktif?"<span class=\\"badge b-ok\\">Aktif</span>":"<span class=\\"badge b-out\\">Nonaktif</span>";var en=esc(e.nip).replace(/\'/g,"&#39;");var init=(String(e.nama||"P").trim().charAt(0)||"P").toUpperCase();return "<tr><td><div class=\\"emp-cell\\"><div class=\\"emp-av"+(e.aktif?"":" off")+"\\">"+init+"</div><div><b style=\\"color:var(--text)\\">"+esc(e.nama)+"</b><div class=\\"mono\\" style=\\"font-size:11px;color:var(--muted)\\">"+esc(e.nip)+"</div><div style=\\"font-size:11.5px;color:var(--muted)\\">"+esc(e.jabatan)+" • "+esc(e.divisi)+"</div></div></div></td><td><div class=\\"mono\\" style=\\"font-weight:700;margin-bottom:3px\\">"+ws+" – "+we+"</div>"+shBadge+(e.lateToleranceMinutes!=null?" <span style=\\"font-size:10.5px;color:var(--muted)\\">tol "+e.lateToleranceMinutes+"m</span>":"")+"</td><td><b style=\\"color:var(--text)\\">"+esc(e.effectiveOfficeName)+"</b><div style=\\"font-size:11.5px;color:var(--muted);margin-top:2px\\">Radius "+e.effectiveRadius+"m "+lcBadge+mapLink+"</div></td><td>"+stBadge+"</td><td style=\\"text-align:right\\"><div style=\\"display:inline-flex;gap:6px\\"><button class=\\"btn btn-outline btn-sm\\" data-nip=\\""+en+"\\" onclick=\\"editEmployee(this.getAttribute(\'data-nip\'))\\">Edit</button><button class=\\"btn btn-danger btn-sm\\" data-nip=\\""+en+"\\" onclick=\\"removeEmployee(this.getAttribute(\'data-nip\'))\\">Hapus</button></div></td></tr>";}).join("");}',
-    'function editEmployee(nip){var e=null;for(var i=0;i<EMPLOYEES.length;i++){if(EMPLOYEES[i].nip===nip){e=EMPLOYEES[i];break;}}if(!e)return;G("empOrigNip").value=e.nip;G("empNip").value=e.nip;G("empNama").value=e.nama;G("empJabatan").value=e.jabatan==="-"?"":e.jabatan;G("empDivisi").value=e.divisi==="-"?"":e.divisi;G("empAktif").value=e.aktif?"YA":"TIDAK";G("empStart").value=e.shiftStart?fmtHM(e.shiftStart,""):"";G("empEnd").value=e.shiftEnd?fmtHM(e.shiftEnd,""):"";G("empTol").value=e.lateToleranceMinutes!=null?e.lateToleranceMinutes:"";G("empDays").value=e.workDays||"";G("empOfficeName").value=e.officeName||"";G("empRadius").value=e.radiusMeters!=null?e.radiusMeters:"";G("empLat").value=e.latitude!=null?e.latitude:"";G("empLng").value=e.longitude!=null?e.longitude:"";G("empFormTitle").textContent="Edit Data Pegawai: "+e.nama;G("empEditBadge").style.display="inline-flex";G("empSaveBtn").textContent="Perbarui Data Pegawai";G("empModal").classList.add("open");}',
-    'function resetEmpForm(){G("empOrigNip").value="";G("empNip").value="";G("empNama").value="";G("empJabatan").value="";G("empDivisi").value="";G("empAktif").value="YA";G("empStart").value="";G("empEnd").value="";G("empTol").value="";G("empDays").value="";G("empOfficeName").value="";G("empRadius").value="";G("empLat").value="";G("empLng").value="";G("empFormTitle").textContent="Tambah Data Pegawai";G("empEditBadge").style.display="none";G("empSaveBtn").textContent="Simpan Data Pegawai";}',
-    'function saveEmployee(){var payload={adminToken:ADMIN_TOKEN,originalNip:G("empOrigNip").value.trim(),nip:G("empNip").value.trim(),nama:G("empNama").value.trim(),jabatan:G("empJabatan").value.trim(),divisi:G("empDivisi").value.trim(),aktif:G("empAktif").value,shiftStart:G("empStart").value,shiftEnd:G("empEnd").value,lateToleranceMinutes:G("empTol").value,workDays:G("empDays").value,officeName:G("empOfficeName").value.trim(),radiusMeters:G("empRadius").value,latitude:G("empLat").value.trim(),longitude:G("empLng").value.trim()};var b=G("empSaveBtn");b.disabled=true;google.script.run.withSuccessHandler(function(res){b.disabled=false;if(res&&res.ok){EMPLOYEES=res.employees||[];renderEmployees();closeEmpModal();resetEmpForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan data pegawai.",false);}}).withFailureHandler(function(err){b.disabled=false;showToast("Error: "+err.message,false);}).webSaveEmployee(payload);}',
-    'function removeEmployee(nip){if(!confirm("Hapus data pegawai NIP "+nip+"? Riwayat presensi tetap tersimpan."))return;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){EMPLOYEES=res.employees||[];renderEmployees();if(G("empOrigNip").value===nip)resetEmpForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menghapus pegawai.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webDeleteEmployee({adminToken:ADMIN_TOKEN,nip:nip});}',
+    'function setDevFilter(f,btn){DEV_FILTER=f;document.querySelectorAll("#devFilterPills .pill-btn").forEach(function(b){b.classList.remove("active");});if(btn)btn.classList.add("active");renderDevices();}',
+    'function renderDevices(){var tot=EMPLOYEES.length,bound=0;EMPLOYEES.forEach(function(e){if(e.deviceBound)bound++;});if(G("dkTotal"))G("dkTotal").textContent=tot;if(G("dkBound"))G("dkBound").textContent=bound;if(G("dkUnbound"))G("dkUnbound").textContent=Math.max(0,tot-bound);var tb=G("devBody");if(!tb)return;var q=((G("devSearch")&&G("devSearch").value)||"").toLowerCase().trim();var list=EMPLOYEES.filter(function(e){if(DEV_FILTER==="BOUND"&&!e.deviceBound)return false;if(DEV_FILTER==="UNBOUND"&&e.deviceBound)return false;if(!q)return true;return (e.nip+" "+e.nama+" "+(e.deviceInfo||"")+" "+e.divisi).toLowerCase().indexOf(q)!==-1;});if(G("devCountLabel"))G("devCountLabel").textContent=list.length+" pegawai";if(!list.length){tb.innerHTML="<tr><td colspan=\\"5\\"><div class=\\"empty-state\\"><div style=\\"font-weight:700;color:var(--text)\\">Tidak ada data perangkat sesuai filter</div></div></td></tr>";return;}tb.innerHTML=list.map(function(e){var en=esc(e.nip).replace(/\'/g,"&#39;");var nm=esc(e.nama).replace(/\'/g,"&#39;");var init=(String(e.nama||"P").trim().charAt(0)||"P").toUpperCase();var st=e.deviceBound?"<span class=\\"badge b-ok\\">Terikat</span>":"<span class=\\"badge b-late\\">Belum Login</span>";var dh=e.deviceBound?"<b>"+esc(e.deviceInfo||"Perangkat Terdaftar")+"</b><div class=\\"mono\\" style=\\"font-size:10.5px;color:var(--muted)\\">ID: "+esc(e.deviceIdShort||"-")+"</div>":"<span style=\\"color:var(--muted);font-size:12px\\">Belum ada perangkat terdaftar</span>";var dt=e.deviceBound&&e.deviceBoundAt?"<span class=\\"mono\\" style=\\"font-size:12px\\">"+esc(e.deviceBoundAt)+"</span>":"<span style=\\"color:var(--muted)\\">-</span>";var act=e.deviceBound?"<button class=\\"btn btn-danger btn-sm\\" data-nip=\\""+en+"\\" data-nama=\\""+nm+"\\" onclick=\\"resetDevice(this.getAttribute(\'data-nip\'),this.getAttribute(\'data-nama\'))\\">Reset Perangkat</button>":"<span style=\\"font-size:11.5px;color:var(--muted)\\">Siap login</span>";return "<tr><td><div class=\\"emp-cell\\"><div class=\\"emp-av"+(e.deviceBound?"":" off")+"\\">"+init+"</div><div><b>"+esc(e.nama)+"</b><div class=\\"mono\\" style=\\"font-size:11px;color:var(--muted)\\">"+esc(e.nip)+"</div></div></div></td><td>"+st+"</td><td>"+dh+"</td><td>"+dt+"</td><td style=\\"text-align:right\\">"+act+"</td></tr>";}).join("");}',
+    'function resetDevice(nip,nama){if(!confirm("Reset perangkat untuk "+(nama||nip)+" (NIP "+nip+")?\\n\\nSetelah direset, NIP ini dapat login menggunakan perangkat (HP) baru."))return;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){EMPLOYEES=res.employees||[];renderEmployees();renderDevices();if(G("empOrigNip").value===nip){if(G("empDevStatus"))G("empDevStatus").textContent="Belum terikat perangkat";if(G("empDevMeta"))G("empDevMeta").textContent="Pegawai dapat login di perangkat baru.";if(G("empResetDevBtn"))G("empResetDevBtn").disabled=true;}showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal mereset perangkat.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webResetEmployeeDevice({adminToken:ADMIN_TOKEN,nip:nip});}',
+    'function resetDeviceFromModal(){var nip=G("empOrigNip").value.trim(),nama=G("empNama").value.trim();if(nip)resetDevice(nip,nama);}',
+    'function loadEmployees(){google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat pegawai",false);return;}EMPLOYEES=res.employees||[];renderEmployees();renderDevices();}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetEmployees({adminToken:ADMIN_TOKEN});}',
+    'function renderEmployees(){var tot=EMPLOYEES.length,act=0,cl=0,cs=0;EMPLOYEES.forEach(function(e){if(e.aktif)act++;if(e.hasCustomLocation)cl++;if(e.hasCustomShift)cs++;});G("ekTotal").textContent=tot;G("ekActive").textContent=act;G("ekCustomLoc").textContent=cl;G("ekCustomShift").textContent=cs;var q=(G("empSearch").value||"").toLowerCase().trim();var list=EMPLOYEES.filter(function(e){if(EMP_FILTER==="AKTIF"&&!e.aktif)return false;if(EMP_FILTER==="LOC"&&!e.hasCustomLocation)return false;if(EMP_FILTER==="SHIFT"&&!e.hasCustomShift)return false;if(!q)return true;return (e.nip+" "+e.nama+" "+e.jabatan+" "+e.divisi+" "+e.effectiveOfficeName+" "+(e.deviceInfo||"")).toLowerCase().indexOf(q)!==-1;});G("empCountLabel").textContent=list.length+" pegawai";var tb=G("empBody");if(!list.length){tb.innerHTML="<tr><td colspan=\\"6\\"><div class=\\"empty-state\\"><div class=\\"empty-ico\\"><svg class=\\"ico\\" viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><path d=\\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\\"/><circle cx=\\"9\\" cy=\\"7\\" r=\\"4\\"/></svg></div><div style=\\"font-weight:700;color:var(--text)\\">"+(tot?"Tidak ada pegawai sesuai filter":"Belum ada data pegawai")+"</div><div style=\\"font-size:12px;margin:4px 0 12px\\">"+(tot?"Ubah kata kunci pencarian atau pilih filter lain.":"Klik Tambah Data Pegawai untuk mendaftarkan pegawai & pos jaga.")+"</div>"+(tot?"":"<button class=\\"btn btn-primary btn-sm\\" onclick=\\"openEmpModal()\\">+ Tambah Data Pegawai</button>")+"</div></td></tr>";return;}tb.innerHTML=list.map(function(e){var ws=fmtHM(e.effectiveShiftStart,fmtHM(GLOBAL_CFG.workStart,"08:00"));var we=fmtHM(e.effectiveShiftEnd,fmtHM(GLOBAL_CFG.workEnd,"16:00"));var shBadge=e.hasCustomShift?"<span class=\\"badge b-late\\">Khusus</span>":"<span class=\\"badge b-navy\\">Default</span>";var lcBadge=e.hasCustomLocation?"<span class=\\"badge b-late\\">Khusus</span>":"<span class=\\"badge b-navy\\">Kantor</span>";var mapLink=(e.hasCustomLocation&&e.latitude!=null)?" <a href=\\"https://maps.google.com/?q="+e.latitude+","+e.longitude+"\\" target=\\"_blank\\" style=\\"font-size:11px;color:var(--navy-mid);font-weight:700;text-decoration:none\\">Maps &nearr;</a>":"";var stBadge=e.aktif?"<span class=\\"badge b-ok\\">Aktif</span>":"<span class=\\"badge b-out\\">Nonaktif</span>";var en=esc(e.nip).replace(/\'/g,"&#39;");var nm=esc(e.nama).replace(/\'/g,"&#39;");var init=(String(e.nama||"P").trim().charAt(0)||"P").toUpperCase();var dc=e.deviceBound?"<span class=\\"badge b-ok\\">Terikat</span><div style=\\"font-size:11px;color:var(--muted);margin-top:2px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\\" title=\\""+esc(e.deviceInfo||"")+"\\">"+esc(e.deviceInfo||"Perangkat Terdaftar")+"</div>":"<span class=\\"badge b-late\\">Belum Login</span>";var rb=e.deviceBound?"<button class=\\"btn btn-outline btn-sm\\" data-nip=\\""+en+"\\" data-nama=\\""+nm+"\\" onclick=\\"resetDevice(this.getAttribute(\'data-nip\'),this.getAttribute(\'data-nama\'))\\">Reset HP</button>":"";return "<tr><td><div class=\\"emp-cell\\"><div class=\\"emp-av"+(e.aktif?"":" off")+"\\">"+init+"</div><div><b style=\\"color:var(--text)\\">"+esc(e.nama)+"</b><div class=\\"mono\\" style=\\"font-size:11px;color:var(--muted)\\">"+esc(e.nip)+"</div><div style=\\"font-size:11.5px;color:var(--muted)\\">"+esc(e.jabatan)+" • "+esc(e.divisi)+"</div></div></div></td><td><div class=\\"mono\\" style=\\"font-weight:700;margin-bottom:3px\\">"+ws+" – "+we+"</div>"+shBadge+(e.lateToleranceMinutes!=null?" <span style=\\"font-size:10.5px;color:var(--muted)\\">tol "+e.lateToleranceMinutes+"m</span>":"")+"</td><td><b style=\\"color:var(--text)\\">"+esc(e.effectiveOfficeName)+"</b><div style=\\"font-size:11.5px;color:var(--muted);margin-top:2px\\">Radius "+e.effectiveRadius+"m "+lcBadge+mapLink+"</div></td><td>"+dc+"</td><td>"+stBadge+"</td><td style=\\"text-align:right\\"><div style=\\"display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end\\">"+rb+"<button class=\\"btn btn-outline btn-sm\\" data-nip=\\""+en+"\\" onclick=\\"editEmployee(this.getAttribute(\'data-nip\'))\\">Edit</button><button class=\\"btn btn-danger btn-sm\\" data-nip=\\""+en+"\\" onclick=\\"removeEmployee(this.getAttribute(\'data-nip\'))\\">Hapus</button></div></td></tr>";}).join("");}',
+    'function editEmployee(nip){var e=null;for(var i=0;i<EMPLOYEES.length;i++){if(EMPLOYEES[i].nip===nip){e=EMPLOYEES[i];break;}}if(!e)return;G("empOrigNip").value=e.nip;G("empNip").value=e.nip;G("empNama").value=e.nama;G("empJabatan").value=e.jabatan==="-"?"":e.jabatan;G("empDivisi").value=e.divisi==="-"?"":e.divisi;G("empAktif").value=e.aktif?"YA":"TIDAK";G("empStart").value=e.shiftStart?fmtHM(e.shiftStart,""):"";G("empEnd").value=e.shiftEnd?fmtHM(e.shiftEnd,""):"";G("empTol").value=e.lateToleranceMinutes!=null?e.lateToleranceMinutes:"";G("empDays").value=e.workDays||"";G("empOfficeName").value=e.officeName||"";G("empRadius").value=e.radiusMeters!=null?e.radiusMeters:"";G("empLat").value=e.latitude!=null?e.latitude:"";G("empLng").value=e.longitude!=null?e.longitude:"";if(G("empDeviceSec")){G("empDeviceSec").style.display="block";G("empDevStatus").textContent=e.deviceBound?(e.deviceInfo||"Perangkat Terdaftar"):"Belum terikat perangkat";G("empDevMeta").textContent=e.deviceBound?("Terdaftar: "+(e.deviceBoundAt||"-")+(e.deviceIdShort?" • ID: "+e.deviceIdShort:"")):"Pegawai dapat login di perangkat baru.";if(G("empResetDevBtn"))G("empResetDevBtn").disabled=!e.deviceBound;}G("empFormTitle").textContent="Edit Data Pegawai: "+e.nama;G("empEditBadge").style.display="inline-flex";G("empSaveBtn").textContent="Perbarui Data Pegawai";G("empModal").classList.add("open");}',
+    'function resetEmpForm(){G("empOrigNip").value="";G("empNip").value="";G("empNama").value="";G("empJabatan").value="";G("empDivisi").value="";G("empAktif").value="YA";G("empStart").value="";G("empEnd").value="";G("empTol").value="";G("empDays").value="";G("empOfficeName").value="";G("empRadius").value="";G("empLat").value="";G("empLng").value="";if(G("empDeviceSec"))G("empDeviceSec").style.display="none";G("empFormTitle").textContent="Tambah Data Pegawai";G("empEditBadge").style.display="none";G("empSaveBtn").textContent="Simpan Data Pegawai";}',
+    'function saveEmployee(){var payload={adminToken:ADMIN_TOKEN,originalNip:G("empOrigNip").value.trim(),nip:G("empNip").value.trim(),nama:G("empNama").value.trim(),jabatan:G("empJabatan").value.trim(),divisi:G("empDivisi").value.trim(),aktif:G("empAktif").value,shiftStart:G("empStart").value,shiftEnd:G("empEnd").value,lateToleranceMinutes:G("empTol").value,workDays:G("empDays").value,officeName:G("empOfficeName").value.trim(),radiusMeters:G("empRadius").value,latitude:G("empLat").value.trim(),longitude:G("empLng").value.trim()};var b=G("empSaveBtn");b.disabled=true;google.script.run.withSuccessHandler(function(res){b.disabled=false;if(res&&res.ok){EMPLOYEES=res.employees||[];renderEmployees();renderDevices();closeEmpModal();resetEmpForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan data pegawai.",false);}}).withFailureHandler(function(err){b.disabled=false;showToast("Error: "+err.message,false);}).webSaveEmployee(payload);}',
+    'function removeEmployee(nip){if(!confirm("Hapus data pegawai NIP "+nip+"? Riwayat presensi tetap tersimpan."))return;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){EMPLOYEES=res.employees||[];renderEmployees();renderDevices();if(G("empOrigNip").value===nip)resetEmpForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menghapus pegawai.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webDeleteEmployee({adminToken:ADMIN_TOKEN,nip:nip});}',
     'function useEmpBrowserGps(){if(!navigator.geolocation){showToast("Browser tidak mendukung Geolocation.",false);return;}navigator.geolocation.getCurrentPosition(function(pos){G("empLat").value=pos.coords.latitude.toFixed(6);G("empLng").value=pos.coords.longitude.toFixed(6);showToast("Koordinat GPS saat ini diisi ke form pegawai.",true);},function(err){showToast("Gagal mengambil GPS: "+err.message,false);},{enableHighAccuracy:true});}',
     'function copyGlobalLocationToEmp(){G("empOfficeName").value=GLOBAL_CFG.officeName||"";G("empRadius").value=GLOBAL_CFG.radiusMeters||100;G("empLat").value=GLOBAL_CFG.latitude!=null?GLOBAL_CFG.latitude:"";G("empLng").value=GLOBAL_CFG.longitude!=null?GLOBAL_CFG.longitude:"";showToast("Lokasi kantor utama disalin ke form pegawai.",true);}',
     'function previewEmpMap(){var la=G("empLat").value.trim(),lo=G("empLng").value.trim();if(!la||!lo){showToast("Isi latitude & longitude terlebih dahulu.",false);return;}window.open("https://maps.google.com/?q="+la+","+lo,"_blank");}',
@@ -2054,10 +2295,24 @@ function buildPegawaiHtml_() {
     '.toast{position:fixed;left:50%;bottom:calc(80px + var(--sb));transform:translateX(-50%);background:#0F172A;color:#fff;padding:10px 16px;border-radius:12px;font-size:12.5px;font-weight:600;display:none;z-index:90;max-width:92%}',
     '.modal{position:fixed;inset:0;background:rgba(8,29,56,.94);color:#fff;z-index:60;display:none;flex-direction:column;padding:16px;gap:12px}.modal.show{display:flex}',
     '.preview{flex:1;border-radius:20px;overflow:hidden;background:#0A1526;border:2px solid var(--gd);display:flex;align-items:center;justify-content:center}.preview img{width:100%;height:100%;object-fit:cover}',
-    '</style></head><body><div class="wrap">',
+    '.login-ov{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 86% 12%,rgba(234,179,8,.18),transparent 42%),linear-gradient(165deg,var(--nm),var(--nv) 55%,var(--nd))}',
+    '.login-box{width:100%;max-width:400px;background:#fff;border-radius:24px;padding:26px 22px;box-shadow:0 24px 60px rgba(4,16,33,.4)}',
+    '.err-box{display:none;background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;border-radius:12px;padding:10px 12px;font-size:12px;font-weight:700;margin-bottom:12px}',
+    '.dev-chip{display:flex;align-items:center;gap:8px;background:#F1F5F9;border:1px solid var(--bd);border-radius:12px;padding:9px 11px;font-size:11.5px;color:var(--tx);margin-bottom:12px}',
+    '.btn-out{background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA}',
+    '</style></head><body>',
+    '<div id="loginView" class="login-ov"><div class="login-box">',
+    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><div class="logo" style="width:48px;height:48px;font-size:21px;border-width:2px">S</div><div><div style="font-size:10px;font-weight:800;color:var(--mu);letter-spacing:.6px">SATPOL PP PROV. SULTENG</div><div style="font-size:21px;font-weight:800;color:var(--nv);line-height:1.1">B-INTEG</div><div style="font-size:9.5px;font-weight:800;color:#B45309;letter-spacing:.6px">#BERANI • BERINTEGRITAS</div></div></div>',
+    '<div style="font-size:16px;font-weight:800;margin-bottom:4px">Login Pegawai</div>',
+    '<div style="font-size:12px;color:var(--mu);margin-bottom:14px">Masuk menggunakan NIP. Setiap NIP hanya dapat login pada 1 perangkat (HP).</div>',
+    '<div id="lErr" class="err-box"></div>',
+    '<div class="field"><label>NIP Pegawai</label><input id="lNip" inputmode="numeric" placeholder="Contoh: 198501012010011001"></div>',
+    '<button id="lBtn" class="btn btn-nv" onclick="doLogin()">Masuk dengan NIP</button>',
+    '</div></div>',
+    '<div id="appWrap" class="wrap" style="display:none">',
     '<section id="v-beranda" class="view active">',
-    '<div class="topbar"><div class="logo">S</div><div style="flex:1"><div style="font-size:10px;font-weight:700;color:var(--mu)">SATPOL PP SULTENG</div><div style="font-size:17px;font-weight:800">B-INTEG</div><div style="font-size:9.5px;font-weight:800;color:var(--nv);letter-spacing:.6px">#BERANI • BERINTEGRITAS</div></div><span class="pill ok">Sheets Aktif</span></div>',
-    '<div class="card" style="display:flex;align-items:center;gap:12px"><div id="pAv" style="width:46px;height:46px;border-radius:12px;background:var(--nc);color:var(--nv);display:flex;align-items:center;justify-content:center;font-weight:800">PE</div><div style="flex:1;min-width:0"><div id="pNm" style="font-weight:800;font-size:15px">Pegawai Satpol PP</div><div id="pNp" class="mono" style="font-size:11.5px;color:var(--mu)">NIP. 198501012010011001</div><div id="pDv" style="font-size:11px;color:var(--mu)">Satpol PP Prov. Sulteng</div></div></div>',
+    '<div class="topbar"><div class="logo">S</div><div style="flex:1"><div style="font-size:10px;font-weight:700;color:var(--mu)">SATPOL PP SULTENG</div><div style="font-size:17px;font-weight:800">B-INTEG</div><div style="font-size:9.5px;font-weight:800;color:var(--nv);letter-spacing:.6px">#BERANI • BERINTEGRITAS</div></div><button class="pill warn" style="border:none;cursor:pointer;min-height:36px;padding:6px 12px" onclick="doLogout()">Keluar</button></div>',
+    '<div class="card" style="display:flex;align-items:center;gap:12px"><div id="pAv" style="width:46px;height:46px;border-radius:12px;background:var(--nc);color:var(--nv);display:flex;align-items:center;justify-content:center;font-weight:800">PE</div><div style="flex:1;min-width:0"><div id="pNm" style="font-weight:800;font-size:15px">Pegawai Satpol PP</div><div id="pNp" class="mono" style="font-size:11.5px;color:var(--mu)">NIP. -</div><div id="pDv" style="font-size:11px;color:var(--mu)">Satpol PP Prov. Sulteng</div><div id="pDevBadge" style="font-size:10.5px;color:#059669;font-weight:700;margin-top:2px"></div></div></div>',
     '<div class="hero">',
     '<div style="display:flex;justify-content:space-between;align-items:center"><span id="dStat" style="font-size:10.5px;font-weight:800;background:rgba(255,255,255,.15);padding:5px 10px;border-radius:99px">SIAP DINAS</span><span id="clk" class="mono" style="font-weight:700;font-size:14px">--:--:-- WITA</span></div>',
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div class="mono" style="font-weight:700;font-size:17px;letter-spacing:.3px;white-space:nowrap"><span id="shf">08:00 – 16:00</span> <span style="font-size:10.5px;opacity:.68;font-family:inherit;font-weight:600">WITA</span></div><div style="font-size:10px;font-weight:800;color:var(--gd);letter-spacing:.75px;margin-top:2px">#BERANI • BERINTEGRITAS</div></div><span id="dt" style="font-size:10.5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.15);padding:4px 9px;border-radius:8px;white-space:nowrap">-- ---</span></div>',
@@ -2070,13 +2325,15 @@ function buildPegawaiHtml_() {
     '<div class="card" style="font-size:11.5px;color:var(--mu);line-height:1.45"><b style="color:var(--nv)">Pintasan iPhone:</b> Di Safari ketuk <b>Bagikan</b> &#8593; lalu <b>Tambah ke Layar Utama</b>.</div>',
     '</section>',
     '<section id="v-riwayat" class="view"><div style="font-size:18px;font-weight:800">Riwayat Presensi</div><div id="histList" style="display:flex;flex-direction:column;gap:10px"></div></section>',
-    '<section id="v-pengaturan" class="view"><div style="font-size:18px;font-weight:800">Data Pegawai</div><div class="card">',
-    '<div style="font-size:11.5px;color:var(--mu);line-height:1.45;margin-bottom:8px">Masukkan NIP lalu ketuk <b>Tarik Data Pegawai</b> untuk mengambil profil, jadwal, dan lokasi tugas dari Dashboard Admin.</div>',
-    '<div class="field"><label>NIP Pegawai</label><input id="iNip" inputmode="numeric" placeholder="Contoh: 198501012010011001"></div>',
-    '<button id="pullBtn" class="btn btn-nv" onclick="saveProf()">Tarik Data Pegawai</button>',
-    '<div id="pSumBox" style="margin-top:8px;padding:11px 12px;border-radius:11px;background:#F3F6FA;border:1px solid #E2E8F0;font-size:12px;line-height:1.5"></div>',
-    '</div></section></div>',
-    '<nav class="nav"><div class="nav-in"><button class="active" data-v="beranda" onclick="go(\'beranda\')">Beranda</button><button data-v="riwayat" onclick="go(\'riwayat\')">Riwayat</button><button data-v="pengaturan" onclick="go(\'pengaturan\')">Profil</button></div></nav>',
+    '<section id="v-pengaturan" class="view"><div style="font-size:18px;font-weight:800">Profil &amp; Perangkat</div>',
+    '<div class="card"><div id="pSumBox" style="padding:11px 12px;border-radius:11px;background:#F3F6FA;border:1px solid #E2E8F0;font-size:12px;line-height:1.5;margin-bottom:10px"></div>',
+    '<button id="pullBtn" class="btn btn-nv" onclick="loadCfg(true)">Perbarui Data dari Dashboard</button></div>',
+    '<div class="card"><div style="font-size:12px;font-weight:800;color:var(--nv);margin-bottom:6px">Informasi Perangkat Terdaftar</div>',
+    '<div id="pDevDetail" style="font-size:12px;color:var(--tx);line-height:1.5;margin-bottom:10px"></div>',
+    '<div style="font-size:11px;color:var(--mu);margin-bottom:12px">Setiap NIP hanya dapat login di 1 perangkat (HP). Jika ganti HP, hubungi Admin untuk Reset Perangkat di Dashboard.</div>',
+    '<button class="btn btn-out" onclick="doLogout()">Keluar (Logout)</button></div>',
+    '</section></div>',
+    '<nav id="bNav" class="nav" style="display:none"><div class="nav-in"><button class="active" data-v="beranda" onclick="go(\'beranda\')">Beranda</button><button data-v="riwayat" onclick="go(\'riwayat\')">Riwayat</button><button data-v="pengaturan" onclick="go(\'pengaturan\')">Profil</button></div></nav>',
     '<div id="selfieMod" class="modal">',
     '<div style="display:flex;justify-content:space-between;align-items:center"><b id="mTitle" style="font-size:16px">Verifikasi Selfie &amp; GPS</b><button class="btn-ol" style="padding:8px 14px;border-radius:10px;border:none;font-weight:700" onclick="closeModal()">Tutup</button></div>',
     '<div id="mGps" style="font-size:12px;background:rgba(255,255,255,.14);padding:10px 12px;border-radius:11px">Memindai GPS...</div>',
@@ -2088,18 +2345,25 @@ function buildPegawaiHtml_() {
     '</div>',
     '<div id="toast" class="toast"></div>',
     '<script>',
-    'var KEY="absenku_gas_peg_v1",API_KEY="",NEEDS_AUTH=' + (needsAuth ? 'true' : 'false') + ',G=function(i){return document.getElementById(i)};',
-    'var prof=JSON.parse(localStorage.getItem(KEY)||"{}");if(!prof.nip)prof={nip:"198501012010011001",nama:"Pegawai Satpol PP",jabatan:"Polisi Pamong Praja",divisi:"Satpol PP Prov. Sulteng"};',
-    'var cfg={officeName:"Kantor Satpol PP Prov. Sulteng",latitude:-0.897553,longitude:119.878073,radiusMeters:100,workStart:"08:00",workEnd:"16:00",lateToleranceMinutes:15,workDays:"Senin - Jumat"};',
-    'var gps=null,dist=0,inside=false,recs=[],aType="MASUK",photoB64="";',
-    'window.addEventListener("DOMContentLoaded",function(){if(NEEDS_AUTH){API_KEY=prompt("API Secret:")||"";}renderProf();setInterval(tick,1000);tick();scanGps();loadCfg();});',
-    'function tick(){var d=new Date(),ms=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];G("clk").textContent=d.toTimeString().slice(0,8)+" WITA";G("dt").textContent=d.getDate()+" "+ms[d.getMonth()]+" "+d.getFullYear();}',
+    'var KEY="absenku_gas_peg_v1",LOG_KEY="b_integ_gas_logged_in",DEV_KEY="b_integ_gas_dev_id",API_KEY="",NEEDS_AUTH=' + (needsAuth ? 'true' : 'false') + ',G=function(i){return document.getElementById(i)};',
+    'var prof=JSON.parse(localStorage.getItem(KEY)||"{}");if(!prof.nip)prof={nip:"",nama:"Pegawai Satpol PP",jabatan:"Polisi Pamong Praja",divisi:"Satpol PP Prov. Sulteng"};',
+    'var cfg={officeName:"Kantor Satpol PP Prov. Sulteng",latitude:-0.897553,longitude:119.878073,radiusMeters:100,workStart:"08:00",workEnd:"16:00",lateToleranceMinutes:15,workDays:"Senin - Jumat",deviceBound:false,deviceInfo:"",deviceBoundAt:""};',
+    'var gps=null,dist=0,inside=false,recs=[],aType="MASUK",photoB64="",DEV_ID="",DEV_INFO="";',
+    'function getOrCreateDevId(){var id="";try{id=localStorage.getItem(DEV_KEY)||"";}catch(e){}if(!id){id="gas_"+Math.random().toString(36).slice(2,10)+Date.now().toString(36)+Math.random().toString(36).slice(2,8);try{localStorage.setItem(DEV_KEY,id);}catch(e){}}return id;}',
+    'function detectDevInfo(){var ua=navigator.userAgent||"";var m=ua.match(/iPhone|iPad/i);if(m){var iv=ua.match(/OS ([0-9_]+)/);return m[0]+(iv?" (iOS "+iv[1].replace(/_/g,".")+")":"");}if(/Android/i.test(ua)){var av=ua.match(/Android ([0-9.]+)/);var mdl=ua.match(/Android [0-9.]+; ([^;\\)]+)/);return (mdl?mdl[1].trim():"Android")+(av?" (Android "+av[1]+")":"");}return "Browser "+((ua.indexOf("Edg")>-1)?"Edge":(ua.indexOf("Chrome")>-1)?"Chrome":(ua.indexOf("Safari")>-1)?"Safari":(ua.indexOf("Firefox")>-1)?"Firefox":"Web");}',
+    'window.addEventListener("DOMContentLoaded",function(){DEV_ID=getOrCreateDevId();DEV_INFO=detectDevInfo();if(G("lDevInfo"))G("lDevInfo").textContent=DEV_INFO;if(prof.nip)G("lNip").value=prof.nip;if(NEEDS_AUTH){API_KEY=prompt("API Secret:")||"";}setInterval(tick,1000);tick();var logged=false;try{logged=localStorage.getItem(LOG_KEY)==="1"&&Boolean(prof.nip);}catch(e){}if(logged){showApp();scanGps();loadCfg(false);}else{showLogin("");}});',
+    'function showLogin(errMsg){G("appWrap").style.display="none";G("bNav").style.display="none";G("loginView").style.display="flex";var e=G("lErr");if(errMsg){e.textContent=errMsg;e.style.display="block";}else{e.style.display="none";}}',
+    'function showApp(){G("loginView").style.display="none";G("appWrap").style.display="block";G("bNav").style.display="block";renderProf();}',
+    'function doLogin(){var n=(G("lNip").value||"").trim();if(!n){showLogin("Masukkan NIP pegawai terlebih dahulu.");return;}var b=G("lBtn");b.disabled=true;b.textContent="Memverifikasi NIP & Perangkat...";G("lErr").style.display="none";google.script.run.withSuccessHandler(function(res){b.disabled=false;b.textContent="Masuk dengan NIP";if(!res||!res.ok){showLogin((res&&res.message)||"Login gagal.");return;}cfg=res.officeConfig||cfg;cfg.workStart=fmtHM(cfg.workStart,"08:00");cfg.workEnd=fmtHM(cfg.workEnd,"16:00");prof.nip=String(cfg.employeeNip||n).trim();prof.nama=cfg.employeeFound&&cfg.employeeNama?String(cfg.employeeNama).trim():(prof.nama||"Pegawai Satpol PP");prof.jabatan=cfg.employeeFound&&cfg.employeeJabatan?String(cfg.employeeJabatan).trim():(prof.jabatan||"Polisi Pamong Praja");prof.divisi=cfg.employeeFound&&cfg.employeeDivisi?String(cfg.employeeDivisi).trim():(prof.divisi||"Satpol PP Prov. Sulteng");try{localStorage.setItem(KEY,JSON.stringify(prof));localStorage.setItem(LOG_KEY,"1");}catch(e){}showApp();applyCfgUi();scanGps();loadHist();msg(res.message||"Login berhasil.");}).withFailureHandler(function(err){b.disabled=false;b.textContent="Masuk dengan NIP";showLogin("Error: "+err.message);}).webPegawaiLogin({apiKey:API_KEY,nip:n,deviceId:DEV_ID,deviceInfo:DEV_INFO});}',
+    'function doLogout(silent){if(!silent&&!confirm("Keluar dari sesi login NIP "+prof.nip+"?"))return;try{localStorage.removeItem(LOG_KEY);}catch(e){}recs=[];closeModal();showLogin("");}',
+    'function handleMismatch(m){try{localStorage.removeItem(LOG_KEY);}catch(e){}recs=[];closeModal();showLogin(m||"NIP ini sudah terdaftar di perangkat lain.");}',
+    'function tick(){var d=new Date(),ms=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];if(G("clk"))G("clk").textContent=d.toTimeString().slice(0,8)+" WITA";if(G("dt"))G("dt").textContent=d.getDate()+" "+ms[d.getMonth()]+" "+d.getFullYear();}',
     'function go(v){document.querySelectorAll(".view").forEach(function(e){e.classList.remove("active")});document.querySelectorAll(".nav button").forEach(function(b){b.classList.remove("active")});G("v-"+v).classList.add("active");document.querySelector(".nav button[data-v="+v+"]").classList.add("active");if(v==="riwayat")loadHist();}',
-    'function renderProf(){G("pAv").textContent=(prof.nama||"PE").slice(0,2).toUpperCase();G("pNm").textContent=prof.nama;G("pNp").textContent="NIP. "+prof.nip;G("pDv").textContent=prof.jabatan+" • "+prof.divisi;G("iNip").value=prof.nip;var sb=G("pSumBox");if(sb){sb.innerHTML="<div style=\\"font-size:10.5px;font-weight:700;color:var(--mu);text-transform:uppercase\\">Profil Terdaftar (Dari Dashboard)</div><div style=\\"font-weight:800;color:var(--nv)\\">"+esc(prof.nama||"-")+"</div><div class=\\"mono\\" style=\\"font-size:11px;color:var(--mu)\\">NIP. "+esc(prof.nip||"-")+"</div><div style=\\"font-size:11.5px;margin-top:2px\\">"+esc(prof.jabatan||"-")+" • "+esc(prof.divisi||"-")+"</div>";}}',
-    'function saveProf(){var n=G("iNip").value.trim();if(!n){msg("Masukkan NIP pegawai terlebih dahulu.");return;}prof.nip=n;localStorage.setItem(KEY,JSON.stringify(prof));renderProf();var b=G("pullBtn");if(b){b.disabled=true;b.textContent="Menarik Data...";}loadCfg(true);}',
+    'function renderProf(){G("pAv").textContent=(prof.nama||"PE").slice(0,2).toUpperCase();G("pNm").textContent=prof.nama;G("pNp").textContent="NIP. "+(prof.nip||"-");G("pDv").textContent=(prof.jabatan||"-")+" • "+(prof.divisi||"-");var di=cfg.deviceInfo||DEV_INFO||"-";if(G("pDevBadge"))G("pDevBadge").textContent="HP: "+di;if(G("pDevDetail"))G("pDevDetail").innerHTML="<b>"+esc(di)+"</b>"+(cfg.deviceBoundAt?"<div class=\\"mono\\" style=\\"font-size:11px;color:var(--mu)\\">Terdaftar: "+esc(cfg.deviceBoundAt)+"</div>":"");var sb=G("pSumBox");if(sb){sb.innerHTML="<div style=\\"font-size:10.5px;font-weight:700;color:var(--mu);text-transform:uppercase\\">Profil Terdaftar (Dari Dashboard)</div><div style=\\"font-weight:800;color:var(--nv)\\">"+esc(prof.nama||"-")+"</div><div class=\\"mono\\" style=\\"font-size:11px;color:var(--mu)\\">NIP. "+esc(prof.nip||"-")+"</div><div style=\\"font-size:11.5px;margin-top:2px\\">"+esc(prof.jabatan||"-")+" • "+esc(prof.divisi||"-")+"</div>";}}',
+    'function applyCfgUi(){renderProf();G("ofc").textContent=cfg.isOnLeave?"SEDANG CUTI":(cfg.allowAnyLocation?"DINAS LUAR • BEBAS LOKASI":cfg.officeName.toUpperCase());G("shf").textContent=cfg.workStart+" – "+cfg.workEnd;G("radInfo").textContent=cfg.isOnLeave?("Periode "+cfg.assignmentStart+" s/d "+cfg.assignmentEnd+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")):(cfg.allowAnyLocation?("Dinas Luar"+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")+" • Bebas lokasi GPS"):("Radius "+cfg.radiusMeters+"m"+(cfg.isCustomLocation?" • Lokasi Khusus":"")+" • Ketuk segarkan GPS"));if(gps)calcDist();else if(cfg.isOnLeave){G("ctaBtn").disabled=true;G("ctaBtn").textContent="Sedang Cuti (Tidak Perlu Absen)";}}',
     'function fmtHM(v,fb){var m=String(v||"").match(/\\b(\\d{1,2})[:.](\\d{2})\\b/);if(!m)return fb;return String(Number(m[1])).padStart(2,"0")+":"+m[2];}',
-    'function loadCfg(showResult){google.script.run.withSuccessHandler(function(res){var b=G("pullBtn");if(b){b.disabled=false;b.textContent="Tarik Data Pegawai";}if(res&&res.ok&&res.officeConfig){cfg=res.officeConfig;cfg.workStart=fmtHM(cfg.workStart,"08:00");cfg.workEnd=fmtHM(cfg.workEnd,"16:00");if(cfg.employeeFound){prof.nip=String(cfg.employeeNip||prof.nip).trim();if(cfg.employeeNama)prof.nama=String(cfg.employeeNama).trim();if(cfg.employeeJabatan)prof.jabatan=String(cfg.employeeJabatan).trim();if(cfg.employeeDivisi)prof.divisi=String(cfg.employeeDivisi).trim();localStorage.setItem(KEY,JSON.stringify(prof));renderProf();}else if(showResult){msg("NIP tidak ditemukan di Dashboard. Jadwal kantor disinkronkan.");}if(showResult&&cfg.employeeFound){msg("Data pegawai "+prof.nama+" berhasil ditarik.");}G("ofc").textContent=cfg.isOnLeave?"SEDANG CUTI":(cfg.allowAnyLocation?"DINAS LUAR • BEBAS LOKASI":cfg.officeName.toUpperCase());G("shf").textContent=cfg.workStart+" – "+cfg.workEnd;G("radInfo").textContent=cfg.isOnLeave?("Periode "+cfg.assignmentStart+" s/d "+cfg.assignmentEnd+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")):(cfg.allowAnyLocation?("Dinas Luar"+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")+" • Bebas lokasi GPS"):("Radius "+cfg.radiusMeters+"m"+(cfg.isCustomLocation?" • Lokasi Khusus":"")+" • Ketuk segarkan GPS"));if(gps)calcDist();else if(cfg.isOnLeave){G("ctaBtn").disabled=true;G("ctaBtn").textContent="Sedang Cuti (Tidak Perlu Absen)";}}loadHist();}).withFailureHandler(function(){var b=G("pullBtn");if(b){b.disabled=false;b.textContent="Tarik Data Pegawai";}if(showResult)msg("Gagal menarik data pegawai.");}).webGetPegawaiConfig(API_KEY,prof.nip);}',
-    'function loadHist(){google.script.run.withSuccessHandler(function(res){if(res&&res.ok){recs=res.records||[];renderHist();}}).webGetPegawaiHistory({apiKey:API_KEY,nip:prof.nip});}',
+    'function loadCfg(showResult){var b=G("pullBtn");if(showResult&&b){b.disabled=true;b.textContent="Memperbarui...";};google.script.run.withSuccessHandler(function(res){if(b){b.disabled=false;b.textContent="Perbarui Data dari Dashboard";}if(res&&res.deviceMismatch){handleMismatch(res.message);return;}if(res&&res.ok&&res.officeConfig){cfg=res.officeConfig;cfg.workStart=fmtHM(cfg.workStart,"08:00");cfg.workEnd=fmtHM(cfg.workEnd,"16:00");if(cfg.employeeFound){prof.nip=String(cfg.employeeNip||prof.nip).trim();if(cfg.employeeNama)prof.nama=String(cfg.employeeNama).trim();if(cfg.employeeJabatan)prof.jabatan=String(cfg.employeeJabatan).trim();if(cfg.employeeDivisi)prof.divisi=String(cfg.employeeDivisi).trim();try{localStorage.setItem(KEY,JSON.stringify(prof));}catch(e){}}if(showResult)msg(cfg.employeeFound?("Data pegawai "+prof.nama+" diperbarui."):"Jadwal kantor diperbarui.");applyCfgUi();}loadHist();}).withFailureHandler(function(){if(b){b.disabled=false;b.textContent="Perbarui Data dari Dashboard";}if(showResult)msg("Gagal memperbarui data pegawai.");}).webGetPegawaiConfig(API_KEY,prof.nip,DEV_ID,DEV_INFO);}',
+    'function loadHist(){google.script.run.withSuccessHandler(function(res){if(res&&res.deviceMismatch){handleMismatch(res.message);return;}if(res&&res.ok){recs=res.records||[];renderHist();}}).webGetPegawaiHistory({apiKey:API_KEY,nip:prof.nip,deviceId:DEV_ID,deviceInfo:DEV_INFO});}',
     'function localDate(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}',
     'function todayDone(){var td=localDate(),ti=false,to=false;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK")ti=true;if(r.date===td&&r.type==="PULANG")to=true;});return ti&&to;}',
     'function renderHist(){var td=localDate(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});G("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";G("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";G("dStat").textContent=cfg.isOnLeave?"CUTI":(cfg.allowAnyLocation?"DINAS LUAR":(tIn&&tOut?"SELESAI":tIn?"BERTUGAS":"SIAP DINAS"));aType=tIn?"PULANG":"MASUK";var btn=G("ctaBtn");if(cfg.isOnLeave){btn.textContent="Sedang Cuti (Tidak Perlu Absen)";btn.disabled=true;btn.className="btn btn-nv";}else if(tIn&&tOut){btn.textContent="Presensi Hari Ini Selesai";btn.disabled=true;btn.className="btn btn-em";}else{btn.textContent=tIn?"Check-Out Pulang (Selfie & GPS)":"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-em":"btn-nv");if(gps)btn.disabled=!(inside||cfg.allowAnyLocation);}var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);var p=Math.min(100,Math.round(dc*100/wd));G("pct").textContent=p+"%";G("arcP").style.strokeDashoffset=String(247.1-(p/100)*247.1);G("rFoot").textContent=p+"% ("+dc+"/"+wd+" hari)";var el=G("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--mu)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=(r.attendanceStatus==="TEPAT_WAKTU"||r.attendanceStatus==="DINAS_LUAR")?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--mu)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.attendanceStatus==="DINAS_LUAR"?"Dinas Luar":(r.insideRadius?"Dalam":"Luar"))+")</div></div>";}).join("");}',
@@ -2109,7 +2373,7 @@ function buildPegawaiHtml_() {
     'function openModal(){if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi Masuk & Pulang hari ini sudah selesai (maks. 1 kali/hari).");return;}if(!gps){msg("Tunggu sinyal GPS aktif dulu.");scanGps();return;}if(!inside&&!cfg.allowAnyLocation){msg("Di luar lokasi tugas ("+Math.round(dist)+"m, maks "+cfg.radiusMeters+"m).");return;}photoB64="";G("mImg").style.display="none";G("mPh").style.display="block";G("mSend").disabled=true;G("mNote").value="";G("mTitle").textContent=(aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk")+(cfg.allowAnyLocation?" (Dinas Luar)":"");G("selfieMod").classList.add("show");scanGps();}',
     'function closeModal(){G("selfieMod").classList.remove("show");}',
     'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);G("mImg").src=photoB64;G("mImg").style.display="block";G("mPh").style.display="none";G("mSend").disabled=todayDone()||!(inside||cfg.allowAnyLocation);};im.src=rd.result;};rd.readAsDataURL(f);}',
-    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi hanya dapat dilakukan 1 kali per hari.");return;}if(!gps||(!inside&&!cfg.allowAnyLocation)){msg("Presensi hanya di lokasi tugas.");return;}var b=G("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";if(res&&res.ok){closeModal();msg(res.message||"Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");loadHist();}}).withFailureHandler(function(err){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside||Boolean(cfg.allowAnyLocation),selfieBase64:photoB64,note:G("mNote").value.trim()});}',
+    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(todayDone()){msg("Presensi hanya dapat dilakukan 1 kali per hari.");return;}if(!gps||(!inside&&!cfg.allowAnyLocation)){msg("Presensi hanya di lokasi tugas.");return;}var b=G("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";if(res&&res.deviceMismatch){handleMismatch(res.message);return;}if(res&&res.ok){closeModal();msg(res.message||"Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");loadHist();}}).withFailureHandler(function(err){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside||Boolean(cfg.allowAnyLocation),selfieBase64:photoB64,note:G("mNote").value.trim(),deviceId:DEV_ID,deviceInfo:DEV_INFO});}',
     'function msg(t){var e=G("toast");e.textContent=t;e.style.display="block";setTimeout(function(){e.style.display="none";},3800);}',
     'function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}',
     '</script></body></html>'

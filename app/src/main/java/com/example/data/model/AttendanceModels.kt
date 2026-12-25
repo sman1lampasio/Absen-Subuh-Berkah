@@ -25,7 +25,10 @@ data class OfficeGeofence(
     val assignmentStart: String = "",
     val assignmentEnd: String = "",
     val allowAnyLocation: Boolean = false,
-    val isOnLeave: Boolean = false
+    val isOnLeave: Boolean = false,
+    val deviceBound: Boolean = false,
+    val deviceInfo: String = "",
+    val deviceBoundAt: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -119,7 +122,10 @@ data class OfficeConfigDto(
     val assignmentStart: String = "",
     val assignmentEnd: String = "",
     val allowAnyLocation: Boolean = false,
-    val isOnLeave: Boolean = false
+    val isOnLeave: Boolean = false,
+    val deviceBound: Boolean = false,
+    val deviceInfo: String = "",
+    val deviceBoundAt: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -151,6 +157,8 @@ data class EmployeesResponse(
 data class ConfigResponse(
     val ok: Boolean = false,
     val message: String? = null,
+    val deviceMismatch: Boolean = false,
+    val boundDeviceInfo: String = "",
     val officeConfig: OfficeConfigDto? = null
 )
 
@@ -169,6 +177,8 @@ data class DashboardResponse(
 data class HistoryResponse(
     val ok: Boolean = false,
     val message: String? = null,
+    val deviceMismatch: Boolean = false,
+    val boundDeviceInfo: String = "",
     val records: List<AttendanceRecord> = emptyList()
 )
 
@@ -189,13 +199,18 @@ data class CheckInRequest(
     val insideRadius: Boolean,
     val attendanceStatus: String,
     val selfieBase64: String = "",
-    val note: String = ""
+    val note: String = "",
+    val deviceId: String = "",
+    val deviceInfo: String = ""
 )
 
 @JsonClass(generateAdapter = true)
 data class CheckInResponse(
     val ok: Boolean = false,
     val message: String? = null,
+    val duplicate: Boolean = false,
+    val deviceMismatch: Boolean = false,
+    val boundDeviceInfo: String = "",
     val record: AttendanceRecord? = null
 )
 

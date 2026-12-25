@@ -41,9 +41,11 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -55,6 +57,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,13 +123,16 @@ fun BerandaScreen(
     todayIsoDate: String,
     records: List<AttendanceRecord>,
     isSyncing: Boolean,
+    deviceInfoText: String = "",
     onRefreshGps: () -> Unit,
     onStartSelfieAttendance: (type: String) -> Unit,
     onSyncPending: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onLogout: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    var showLogoutDialog by remember { mutableStateOf(false) }
     var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -197,7 +203,8 @@ fun BerandaScreen(
             item {
                 BrandTopBar(
                     isSheetsConfigured = backendConfig.isConfigured,
-                    onOpenSettings = onOpenSettings
+                    onOpenSettings = onOpenSettings,
+                    onRequestLogout = { showLogoutDialog = true }
                 )
             }
 
@@ -206,6 +213,7 @@ fun BerandaScreen(
                 EmployeeProfileCard(
                     profile = profile,
                     selfiePath = todayCheckIn?.localSelfiePath,
+                    deviceInfoText = deviceInfoText,
                     onOpenSettings = onOpenSettings
                 )
             }
@@ -277,12 +285,42 @@ fun BerandaScreen(
             item { Spacer(modifier = Modifier.height(6.dp)) }
         }
     }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Keluar dari Akun?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Sesi login NIP ${profile.nip} akan ditutup dan kembali ke halaman login. Perangkat ini tetap terikat dengan NIP Anda sampai direset oleh Admin di Dashboard."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonError),
+                    modifier = Modifier.testTag("confirm_logout_button")
+                ) {
+                    Text("Keluar", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun BrandTopBar(
     isSheetsConfigured: Boolean,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onRequestLogout: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -352,12 +390,23 @@ private fun BrandTopBar(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isSheetsConfigured) "Sheets Aktif" else "Setup Sheets",
+                    text = if (isSheetsConfigured) "Sheets" else "Setup",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isSheetsConfigured) OnEmeraldContainer else OnAmberContainer,
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+        IconButton(
+            onClick = onRequestLogout,
+            modifier = Modifier.testTag("logout_button")
+        ) {
+            Icon(
+                imageVector = Icons.Default.Logout,
+                contentDescription = "Keluar akun",
+                tint = CrimsonError
+            )
         }
     }
 }
@@ -366,6 +415,7 @@ private fun BrandTopBar(
 private fun EmployeeProfileCard(
     profile: EmployeeProfile,
     selfiePath: String?,
+    deviceInfoText: String,
     onOpenSettings: () -> Unit
 ) {
     val validSelfie = selfiePath?.takeIf { File(it).exists() }
@@ -435,6 +485,26 @@ private fun EmployeeProfileCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (deviceInfoText.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Smartphone,
+                            contentDescription = "Perangkat terdaftar",
+                            tint = NavyPrimary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = deviceInfoText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NavyPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
             IconButton(
                 onClick = onOpenSettings,

@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -38,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -54,9 +58,12 @@ import androidx.navigation.compose.rememberNavController
 import com.example.ui.AttendanceViewModel
 import com.example.ui.camera.SelfieCaptureScreen
 import com.example.ui.screens.BerandaScreen
+import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.PengaturanScreen
 import com.example.ui.screens.RiwayatScreen
 import com.example.ui.theme.AbsenKuTheme
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.NavyPrimary
 
 object Routes {
     const val BERANDA = "beranda"
@@ -96,6 +103,9 @@ fun AbsenKuRoot(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val isLoggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
+    val isLoggingIn by viewModel.isLoggingIn.collectAsStateWithLifecycle()
+    val loginError by viewModel.loginError.collectAsStateWithLifecycle()
     val profile by viewModel.employeeProfile.collectAsStateWithLifecycle()
     val geofence by viewModel.officeGeofence.collectAsStateWithLifecycle()
     val backendConfig by viewModel.backendConfig.collectAsStateWithLifecycle()
@@ -110,6 +120,12 @@ fun AbsenKuRoot(
     val connectionTestState by viewModel.connectionTestState.collectAsStateWithLifecycle()
 
     var activeSelfieType by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn != true) {
+            activeSelfieType = null
+        }
+    }
 
     LaunchedEffect(feedbackMessage) {
         val msg = feedbackMessage ?: return@LaunchedEffect
@@ -128,6 +144,33 @@ fun AbsenKuRoot(
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    if (isLoggedIn == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(NavyPrimary),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = GoldAccent)
+        }
+        return
+    }
+
+    if (isLoggedIn == false) {
+        LoginScreen(
+            initialNip = profile.nip,
+            backendConfig = backendConfig,
+            deviceIdentity = viewModel.deviceIdentity,
+            isLoggingIn = isLoggingIn,
+            loginError = loginError,
+            connectionTestState = connectionTestState,
+            onLoginSubmit = { viewModel.loginWithNip(it) },
+            onSaveBackendAndTest = { url, secret -> viewModel.saveAndTestBackend(url, secret) },
+            onClearError = { viewModel.clearLoginError() }
+        )
+        return
     }
 
     if (activeSelfieType != null) {
@@ -267,6 +310,7 @@ fun AbsenKuRoot(
                                 todayIsoDate = todayIsoDate,
                                 records = localRecords,
                                 isSyncing = isRefreshingHistory,
+                                deviceInfoText = geofence.deviceInfo.ifBlank { viewModel.deviceIdentity.deviceInfo },
                                 onRefreshGps = { viewModel.refreshLocation() },
                                 onStartSelfieAttendance = { type ->
                                     viewModel.refreshLocation()
@@ -274,7 +318,8 @@ fun AbsenKuRoot(
                                 },
                                 onSyncPending = { viewModel.syncPendingRecords() },
                                 onOpenHistory = { navigateToTab(Routes.RIWAYAT) },
-                                onOpenSettings = { navigateToTab(Routes.PENGATURAN) }
+                                onOpenSettings = { navigateToTab(Routes.PENGATURAN) },
+                                onLogout = { viewModel.logout() }
                             )
                         }
                         composable(Routes.RIWAYAT) {
@@ -291,6 +336,7 @@ fun AbsenKuRoot(
                                 geofence = geofence,
                                 backendConfig = backendConfig,
                                 gpsState = gpsState,
+                                deviceIdentity = viewModel.deviceIdentity,
                                 connectionTestState = connectionTestState,
                                 isPullingProfile = isPullingProfile,
                                 onSaveBackendAndTest = { url, secret ->
@@ -300,7 +346,8 @@ fun AbsenKuRoot(
                                 onSaveGeofence = { g, push -> viewModel.saveOfficeGeofence(g, push) },
                                 onPullConfigFromSheets = { viewModel.pullOfficeConfigFromSheets() },
                                 onRefreshGps = { viewModel.refreshLocation() },
-                                onResetTestState = { viewModel.resetConnectionTestState() }
+                                onResetTestState = { viewModel.resetConnectionTestState() },
+                                onLogout = { viewModel.logout() }
                             )
                         }
                     }

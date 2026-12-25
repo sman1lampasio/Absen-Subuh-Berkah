@@ -55,7 +55,16 @@ class PreferencesStore(private val context: Context) {
         val APPS_SCRIPT_URL = stringPreferencesKey("apps_script_url")
         val API_SECRET = stringPreferencesKey("api_secret")
 
+        val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
+        val DEVICE_BOUND = booleanPreferencesKey("device_bound")
+        val DEVICE_INFO = stringPreferencesKey("device_info")
+        val DEVICE_BOUND_AT = stringPreferencesKey("device_bound_at")
+
         val LOCAL_RECORDS_JSON = stringPreferencesKey("local_records_json")
+    }
+
+    val isLoggedIn: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.IS_LOGGED_IN] ?: false
     }
 
     val employeeProfile: Flow<EmployeeProfile> = context.dataStore.data.map { prefs ->
@@ -82,7 +91,10 @@ class PreferencesStore(private val context: Context) {
             assignmentStart = prefs[Keys.ASSIGNMENT_START] ?: "",
             assignmentEnd = prefs[Keys.ASSIGNMENT_END] ?: "",
             allowAnyLocation = prefs[Keys.ALLOW_ANY_LOCATION] ?: false,
-            isOnLeave = prefs[Keys.IS_ON_LEAVE] ?: false
+            isOnLeave = prefs[Keys.IS_ON_LEAVE] ?: false,
+            deviceBound = prefs[Keys.DEVICE_BOUND] ?: false,
+            deviceInfo = prefs[Keys.DEVICE_INFO] ?: "",
+            deviceBoundAt = prefs[Keys.DEVICE_BOUND_AT] ?: ""
         )
     }
 
@@ -127,6 +139,9 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.ASSIGNMENT_END] = geofence.assignmentEnd.trim()
             prefs[Keys.ALLOW_ANY_LOCATION] = geofence.allowAnyLocation
             prefs[Keys.IS_ON_LEAVE] = geofence.isOnLeave
+            prefs[Keys.DEVICE_BOUND] = geofence.deviceBound
+            prefs[Keys.DEVICE_INFO] = geofence.deviceInfo.trim()
+            prefs[Keys.DEVICE_BOUND_AT] = geofence.deviceBoundAt.trim()
         }
     }
 
@@ -134,6 +149,18 @@ class PreferencesStore(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[Keys.APPS_SCRIPT_URL] = config.appsScriptUrl.trim()
             prefs[Keys.API_SECRET] = config.apiSecret.trim()
+        }
+    }
+
+    suspend fun setLoggedIn(loggedIn: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.IS_LOGGED_IN] = loggedIn
+        }
+    }
+
+    suspend fun logoutEmployee() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.IS_LOGGED_IN] = false
         }
     }
 

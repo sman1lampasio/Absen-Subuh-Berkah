@@ -9,6 +9,9 @@ import com.example.data.model.BackendConfig
 import com.example.data.model.EmployeeProfile
 import com.example.data.model.OfficeGeofence
 import com.example.data.repository.AttendanceRepository
+import com.example.data.repository.DeviceMismatchException
+import com.example.util.DeviceIdentity
+import com.example.util.DeviceInfoHelper
 import com.example.util.LocationHelper
 import com.example.util.LocationReading
 import kotlinx.coroutines.delay
@@ -43,7 +46,15 @@ data class HomeGpsState(
 
 class AttendanceViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = AttendanceRepository(PreferencesStore(application))
+    val deviceIdentity: DeviceIdentity = DeviceInfoHelper.getDeviceIdentity(application)
+
+    private val repository = AttendanceRepository(
+        preferencesStore = PreferencesStore(application),
+        deviceIdentityProvider = { deviceIdentity }
+    )
+
+    val isLoggedIn: StateFlow<Boolean?> = repository.isLoggedIn
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val employeeProfile: StateFlow<EmployeeProfile> = repository.employeeProfile
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EmployeeProfile())
@@ -106,6 +117,12 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
     private val _connectionTestState = MutableStateFlow<ConnectionTestState>(ConnectionTestState.Idle)
     val connectionTestState: StateFlow<ConnectionTestState> = _connectionTestState.asStateFlow()
 
+    private val _isLoggingIn = MutableStateFlow(false)
+    val isLoggingIn: StateFlow<Boolean> = _isLoggingIn.asStateFlow()
+
+    private val _loginError = MutableStateFlow<String?>(null)
+    val loginError: StateFlow<String?> = _loginError.asStateFlow()
+
     init {
         startClockTicker()
         autoSyncOfficeConfigOnStart()
@@ -113,11 +130,51 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun autoSyncOfficeConfigOnStart() {
         viewModelScope.launch {
+            val loggedIn = repository.isLoggedIn.first()
             val cfg = repository.backendConfig.first()
-            if (cfg.isConfigured) {
-                repository.pullOfficeConfigFromSheets()
+            if (loggedIn && cfg.isConfigured) {
+                val res = repository.pullOfficeConfigFromSheets()
+                res.onFailure { err ->
+                    if (err is DeviceMismatchException) {
+                        logout(err.message ?: "NIP Anda telah dipindahkan ke perangkat lain.")
+                    }
+                }
             }
         }
+    }
+
+    fun loginWithNip(nipInput: String) {
+        val cleanNip = nipInput.trim()
+        if (cleanNip.isEmpty()) {
+            _loginError.value = "Masukkan NIP pegawai terlebih dahulu."
+            return
+        }
+        viewModelScope.launch {
+            _isLoggingIn.value = true
+            _loginError.value = null
+            val res = repository.loginWithNip(cleanNip)
+            _isLoggingIn.value = false
+            res.onSuccess { dto ->
+                val displayName = dto.employeeNama.ifBlank { cleanNip }
+                _feedbackMessage.value = "Selamat datang, $displayName. Perangkat terdaftar: ${deviceIdentity.deviceInfo}."
+            }.onFailure { err ->
+                _loginError.value = err.localizedMessage ?: "Gagal login menggunakan NIP."
+            }
+        }
+    }
+
+    fun logout(errorBanner: String? = null) {
+        viewModelScope.launch {
+            repository.logout()
+            _loginError.value = errorBanner
+            if (errorBanner == null) {
+                _feedbackMessage.value = null
+            }
+        }
+    }
+
+    fun clearLoginError() {
+        _loginError.value = null
     }
 
     private fun startClockTicker() {
@@ -216,6 +273,11 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
                 note = note
             )
             _isSubmitting.value = false
+            if (result.deviceMismatch) {
+                logout(result.message)
+                onComplete(false)
+                return@launch
+            }
             _feedbackMessage.value = result.message
             onComplete(result.accepted)
         }
@@ -224,12 +286,17 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
     fun syncPendingRecords() {
         viewModelScope.launch {
             _isRefreshingHistory.value = true
-            val (count, err) = repository.syncPendingRecords()
-            _isRefreshingHistory.value = false
-            _feedbackMessage.value = when {
-                err != null && count == 0 -> "Sinkronisasi gagal: $err"
-                count > 0 -> "$count data presensi berhasil disinkronkan ke Google Sheets."
-                else -> "Semua data presensi sudah tersinkron."
+            try {
+                val (count, err) = repository.syncPendingRecords()
+                _feedbackMessage.value = when {
+                    err != null && count == 0 -> "Sinkronisasi gagal: $err"
+                    count > 0 -> "$count data presensi berhasil disinkronkan ke Google Sheets."
+                    else -> "Semua data presensi sudah tersinkron."
+                }
+            } catch (e: DeviceMismatchException) {
+                logout(e.message ?: "NIP Anda telah dipindahkan ke perangkat lain.")
+            } finally {
+                _isRefreshingHistory.value = false
             }
         }
     }
@@ -237,11 +304,20 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
     fun refreshHistory() {
         viewModelScope.launch {
             _isRefreshingHistory.value = true
-            val (_, _) = repository.syncPendingRecords()
-            val res = repository.refreshEmployeeHistory()
-            _isRefreshingHistory.value = false
-            res.onFailure { err ->
-                _feedbackMessage.value = err.localizedMessage ?: "Gagal memuat riwayat dari Sheets."
+            try {
+                repository.syncPendingRecords()
+                val res = repository.refreshEmployeeHistory()
+                res.onFailure { err ->
+                    if (err is DeviceMismatchException) {
+                        logout(err.message ?: "NIP Anda telah dipindahkan ke perangkat lain.")
+                    } else {
+                        _feedbackMessage.value = err.localizedMessage ?: "Gagal memuat riwayat dari Sheets."
+                    }
+                }
+            } catch (e: DeviceMismatchException) {
+                logout(e.message ?: "NIP Anda telah dipindahkan ke perangkat lain.")
+            } finally {
+                _isRefreshingHistory.value = false
             }
         }
     }
@@ -249,6 +325,12 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
     fun pullOfficeConfigFromSheets() {
         viewModelScope.launch {
             val res = repository.pullOfficeConfigFromSheets()
+            res.onFailure { err ->
+                if (err is DeviceMismatchException) {
+                    logout(err.message ?: "NIP Anda telah dipindahkan ke perangkat lain.")
+                    return@launch
+                }
+            }
             _feedbackMessage.value = res.fold(
                 onSuccess = { dto ->
                     val ws = com.example.util.TimeFormatUtils.normalizeHhmm(dto.workStart, "08:00")
@@ -284,6 +366,12 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
             }
             val res = repository.pullOfficeConfigFromSheets(cleanNip)
             _isPullingProfile.value = false
+            res.onFailure { err ->
+                if (err is DeviceMismatchException) {
+                    logout(err.message ?: "NIP Anda telah dipindahkan ke perangkat lain.")
+                    return@launch
+                }
+            }
             _feedbackMessage.value = res.fold(
                 onSuccess = { dto ->
                     val ws = com.example.util.TimeFormatUtils.normalizeHhmm(dto.workStart, "08:00")

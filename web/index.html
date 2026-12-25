@@ -1037,9 +1037,138 @@
       display: none;
     }
     .toast.show { display: block; }
+    /* NIP Login Gate & Device Info */
+    body.logged-out { padding-bottom: 0; overflow-x: hidden; }
+    body.logged-out .layout-frame,
+    body.logged-out .bottom-nav { display: none !important; }
+    body:not(.logged-out) .login-gate { display: none !important; }
+
+    .login-gate {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(22px + var(--safe-top)) 18px calc(22px + var(--safe-bottom));
+      background:
+        radial-gradient(circle at 86% 12%, rgba(234, 179, 8, 0.16), transparent 46%),
+        radial-gradient(circle at 14% 88%, rgba(59, 130, 246, 0.22), transparent 52%),
+        linear-gradient(170deg, #1A4B84 0%, #0F315C 48%, #081D38 100%);
+    }
+    .login-wrap { width: 100%; max-width: 430px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    .login-emblem {
+      width: 66px; height: 66px; border-radius: 20px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1.5px solid #EAB308;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+    }
+    .login-head { text-align: center; color: #FFFFFF; }
+    .login-kicker { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: rgba(255, 255, 255, 0.8); }
+    .login-brand { font-size: 30px; font-weight: 900; letter-spacing: 0.8px; line-height: 1.1; margin: 3px 0 6px; }
+    .login-motto {
+      display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.9px;
+      color: #EAB308; background: rgba(234, 179, 8, 0.16);
+      border: 1px solid rgba(234, 179, 8, 0.55); border-radius: 99px; padding: 4px 12px;
+    }
+    .login-card {
+      width: 100%; background: #FFFFFF; border-radius: 22px; padding: 22px;
+      box-shadow: 0 22px 54px rgba(5, 18, 38, 0.36);
+      display: flex; flex-direction: column; gap: 13px;
+    }
+    .login-card h1 { font-size: 20px; font-weight: 800; color: var(--text); margin: 0; }
+    .login-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin: 2px 0 0; }
+    .login-dev-chip {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--navy-container); border: 1px solid rgba(15, 49, 92, 0.14);
+      border-radius: 12px; padding: 10px 12px; color: var(--navy);
+    }
+    .login-dev-chip small { display: block; font-size: 9.5px; font-weight: 800; letter-spacing: 0.6px; opacity: 0.78; }
+    .login-dev-chip b { display: block; font-size: 12.5px; font-weight: 800; line-height: 1.3; word-break: break-word; }
+    .login-err {
+      display: none; background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA;
+      border-radius: 12px; padding: 10px 12px; font-size: 12.5px; font-weight: 700; line-height: 1.4;
+    }
+    .login-err.show { display: block; }
+    .login-server-toggle {
+      display: flex; align-items: center; justify-content: space-between; width: 100%;
+      border: none; border-top: 1px solid var(--border); background: transparent;
+      padding: 12px 0 2px; font-family: inherit; font-size: 12.5px; font-weight: 700;
+      color: var(--muted); cursor: pointer; text-align: left; min-height: 44px;
+    }
+    .login-server-toggle.ok { color: #059669; }
+    .login-server-panel { display: none; flex-direction: column; gap: 10px; padding-top: 4px; }
+    .login-server-panel.show { display: flex; }
+    .login-footnote { font-size: 11px; color: rgba(255, 255, 255, 0.76); text-align: center; line-height: 1.4; }
+    .logout-top-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      border: 1px solid #FECACA; background: #FEF2F2; color: #B91C1C;
+      border-radius: 99px; min-height: 36px; padding: 0 11px; font-family: inherit;
+      font-size: 11.5px; font-weight: 800; cursor: pointer; flex-shrink: 0;
+    }
+    .logout-top-btn:hover { background: #FEE2E2; }
+    .btn-danger-soft {
+      background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA;
+    }
+    .btn-danger-soft:hover { background: #FECACA; }
+    .profile-device-line {
+      display: flex; align-items: center; gap: 5px; margin-top: 4px;
+      font-size: 11px; font-weight: 700; color: var(--navy);
+    }
+    .profile-device-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .device-info-box {
+      padding: 12px 14px; border-radius: 12px; background: var(--surface-alt);
+      border: 1px solid var(--border); font-size: 12.5px; line-height: 1.55; margin-bottom: 12px;
+    }
   </style>
 </head>
-<body>
+<body class="logged-out">
+  <!-- Initial NIP Login Screen (1 NIP = 1 Perangkat) -->
+  <div id="loginScreen" class="login-gate">
+    <div class="login-wrap">
+      <div class="login-emblem" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2l7 3v6c0 5.2-3.3 9.7-7 11-3.7-1.3-7-5.8-7-11V5l7-3z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </div>
+      <div class="login-head">
+        <div class="login-kicker">SATPOL PP PROV. SULTENG</div>
+        <div class="login-brand">B-INTEG</div>
+        <div class="login-motto">#BERANI • BERINTEGRITAS</div>
+      </div>
+
+      <div class="login-card">
+        <div>
+          <h1>Login Pegawai</h1>
+          <p class="login-desc">Masuk menggunakan NIP Anda. Setiap NIP hanya dapat terdaftar pada 1 perangkat (HP).</p>
+        </div>
+
+        <div id="loginErrorBox" class="login-err"></div>
+
+        <div class="field" style="margin-bottom:0">
+          <label for="loginNipInput">NIP Pegawai</label>
+          <input type="text" id="loginNipInput" inputmode="numeric" autocomplete="username" placeholder="Contoh: 198501012010011001" onkeydown="if(event.key==='Enter') loginWithNip()">
+        </div>
+
+        <button id="loginSubmitBtn" class="btn btn-primary" onclick="loginWithNip()">Masuk</button>
+
+        <button id="loginServerToggle" class="login-server-toggle" onclick="toggleLoginServer()">
+          <span id="loginServerToggleText">Pengaturan Server (Apps Script)</span>
+          <span id="loginServerChevron">&#9662;</span>
+        </button>
+
+        <div id="loginServerPanel" class="login-server-panel">
+          <div class="field" style="margin-bottom:0">
+            <label for="loginCfgUrl">URL Web App Apps Script (/exec)</label>
+            <input type="url" id="loginCfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
+          </div>
+          <div id="loginTestBox" class="test-box"></div>
+          <button class="btn btn-outline" onclick="saveAndTestLoginServer()">Simpan &amp; Tes Koneksi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="layout-frame">
     <!-- Desktop Side Rail -->
     <aside class="side-rail">
@@ -1074,7 +1203,8 @@
 
       <div class="rail-footer">
         <b>Satpol PP Prov. Sulteng</b>
-        Presensi GPS &amp; Selfie terhubung ke Google Sheets. Buka di Safari iPhone lalu pilih Tambah ke Layar Utama.
+        <span id="railDeviceInfo" style="display:block;margin-bottom:8px;color:var(--navy);font-weight:700;font-size:11px"></span>
+        <button class="btn btn-danger-soft" style="min-height:38px;font-size:12px;width:100%" onclick="logoutUser()">Keluar (Logout)</button>
       </div>
     </aside>
 
@@ -1094,10 +1224,16 @@
             <div class="brand-heading">B-INTEG</div>
             <div style="font-size:9.5px;font-weight:800;color:var(--navy);letter-spacing:0.6px">BERINTEGRITAS</div>
           </div>
-          <button id="sheetsChip" class="status-chip warn" onclick="switchTab('pengaturan')">
-            <span class="chip-dot"></span>
-            <span id="sheetsChipText">Setup Sheets</span>
-          </button>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+            <button id="sheetsChip" class="status-chip warn" onclick="switchTab('pengaturan')">
+              <span class="chip-dot"></span>
+              <span id="sheetsChipText">Setup</span>
+            </button>
+            <button class="logout-top-btn" aria-label="Keluar akun" onclick="logoutUser()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>Keluar</span>
+            </button>
+          </div>
         </div>
 
         <!-- iPhone Shortcut Banner -->
@@ -1223,6 +1359,10 @@
                 </div>
                 <div id="profileNipText" class="profile-nip mono">NIP. 198501012010011001</div>
                 <div id="profileRoleText" class="profile-role">POLISI PAMONG PRAJA PELAKSANA • Satpol PP Prov. Sulteng</div>
+                <div id="profileDeviceLine" class="profile-device-line">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>
+                  <span id="profileDeviceText">Perangkat terdaftar</span>
+                </div>
               </div>
               <button class="icon-btn" aria-label="Ubah profil" onclick="switchTab('pengaturan')">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1348,6 +1488,15 @@
               <button class="btn btn-primary" onclick="openWebAdmin()">Dashboard Admin</button>
             </div>
           </div>
+
+          <div class="card">
+            <div class="form-title">Informasi Perangkat Terdaftar &amp; Akun</div>
+            <div id="deviceInfoCardBox" class="device-info-box"></div>
+            <p style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:12px">
+              Setiap NIP hanya dapat login di 1 perangkat (HP). Jika ingin pindah HP, minta Administrator menekan menu <b>Reset Perangkat</b> di Dashboard.
+            </p>
+            <button class="btn btn-danger-soft" onclick="logoutUser()">Keluar (Logout)</button>
+          </div>
         </div>
       </section>
     </main>
@@ -1463,8 +1612,10 @@
 
   <script>
     const STORAGE_KEY = 'absenku_satpolpp_web_v1';
+    const DEVICE_ID_KEY = 'b_integ_web_device_id';
     const ARC_LEN = 247.1; // 240 deg * pi/180 * 59
     const DEFAULT_STATE = {
+      isLoggedIn: false,
       backend: { url: '', apiKey: '' },
       profile: {
         nip: '198501012010011001',
@@ -1486,11 +1637,62 @@
         assignmentStart: '',
         assignmentEnd: '',
         allowAnyLocation: false,
-        isOnLeave: false
+        isOnLeave: false,
+        deviceBound: false,
+        deviceInfo: '',
+        deviceBoundAt: ''
       },
       records: [],
       iosBannerDismissed: false
     };
+
+    function getWebDeviceId() {
+      try {
+        let id = localStorage.getItem(DEVICE_ID_KEY);
+        if (!id || id.length < 8) {
+          const rand = (window.crypto && crypto.getRandomValues)
+            ? Array.from(crypto.getRandomValues(new Uint8Array(12))).map((b) => b.toString(16).padStart(2, '0')).join('')
+            : (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+          id = 'web_' + rand.slice(0, 24);
+          localStorage.setItem(DEVICE_ID_KEY, id);
+        }
+        return id;
+      } catch (e) {
+        return 'web_session_' + Math.random().toString(36).slice(2, 14);
+      }
+    }
+
+    function detectDeviceInfo() {
+      const ua = navigator.userAgent || '';
+      let device = 'Perangkat Web';
+      if (/iPhone/i.test(ua)) {
+        const m = ua.match(/OS (\d+)[_.](\d+)/i);
+        device = 'iPhone' + (m ? ' (iOS ' + m[1] + '.' + m[2] + ')' : '');
+      } else if (/iPad/i.test(ua)) {
+        const m = ua.match(/OS (\d+)[_.](\d+)/i);
+        device = 'iPad' + (m ? ' (iPadOS ' + m[1] + '.' + m[2] + ')' : '');
+      } else if (/Android/i.test(ua)) {
+        const mv = ua.match(/Android\s([\d.]+)/i);
+        const mm = ua.match(/;\s*([^;)]+?)\s+Build\//i);
+        const model = mm && mm[1] ? mm[1].trim() : 'Android';
+        device = model + (mv ? ' (Android ' + mv[1] + ')' : '');
+      } else if (/Windows/i.test(ua)) {
+        device = 'Windows PC';
+      } else if (/Macintosh|Mac OS X/i.test(ua)) {
+        device = 'Mac';
+      } else if (/Linux/i.test(ua)) {
+        device = 'Linux';
+      }
+      let browser = 'Browser';
+      if (/Edg\//i.test(ua)) browser = 'Edge';
+      else if (/CriOS|Chrome\//i.test(ua)) browser = 'Chrome';
+      else if (/FxiOS|Firefox\//i.test(ua)) browser = 'Firefox';
+      else if (/Safari\//i.test(ua) && !/Chrome|CriOS/i.test(ua)) browser = 'Safari';
+      return (device + ' • ' + browser).slice(0, 120);
+    }
+
+    const DEVICE_ID = getWebDeviceId();
+    const DEVICE_INFO = detectDeviceInfo();
 
     let state = loadState();
     let gpsState = { reading: null, loading: false, error: null, distanceMeters: null, insideRadius: false };
@@ -1537,6 +1739,7 @@
         const geo = Object.assign({}, DEFAULT_STATE.geofence, parsed.geofence || {});
         geo.officeName = normalizeOfficeName(geo.officeName);
         return {
+          isLoggedIn: Boolean(parsed.isLoggedIn),
           backend: Object.assign({}, DEFAULT_STATE.backend, parsed.backend || {}),
           profile: prof,
           geofence: geo,
@@ -1556,16 +1759,199 @@
       }
     }
 
+    function showLoginError(msg) {
+      const box = document.getElementById('loginErrorBox');
+      if (!box) return;
+      if (msg) {
+        box.textContent = msg;
+        box.classList.add('show');
+      } else {
+        box.textContent = '';
+        box.classList.remove('show');
+      }
+    }
+
+    function toggleLoginServer(forceOpen) {
+      const panel = document.getElementById('loginServerPanel');
+      const chev = document.getElementById('loginServerChevron');
+      if (!panel) return;
+      const open = forceOpen !== undefined ? Boolean(forceOpen) : !panel.classList.contains('show');
+      panel.classList.toggle('show', open);
+      if (chev) chev.innerHTML = open ? '&#9652;' : '&#9662;';
+    }
+
+    function applyAuthGate() {
+      document.body.classList.toggle('logged-out', !state.isLoggedIn);
+      const devLabel = document.getElementById('loginDeviceLabel');
+      if (devLabel) devLabel.textContent = DEVICE_INFO;
+      const railDev = document.getElementById('railDeviceInfo');
+      if (railDev) railDev.textContent = 'HP: ' + ((state.geofence && state.geofence.deviceInfo) || DEVICE_INFO);
+      const profDev = document.getElementById('profileDeviceText');
+      if (profDev) profDev.textContent = (state.geofence && state.geofence.deviceInfo) || DEVICE_INFO;
+
+      if (!state.isLoggedIn) {
+        const nipEl = document.getElementById('loginNipInput');
+        if (nipEl && !nipEl.value && state.profile && state.profile.nip && state.profile.nip !== '198501012010011001') {
+          nipEl.value = state.profile.nip;
+        }
+        const urlEl = document.getElementById('loginCfgUrl');
+        if (urlEl) urlEl.value = state.backend.url || '';
+        const secEl = document.getElementById('loginCfgSecret');
+        if (secEl) secEl.value = state.backend.apiKey || '';
+        const tog = document.getElementById('loginServerToggle');
+        const togTxt = document.getElementById('loginServerToggleText');
+        const hasUrl = Boolean(state.backend.url && state.backend.url.startsWith('https://'));
+        if (tog) tog.classList.toggle('ok', hasUrl);
+        if (togTxt) togTxt.textContent = hasUrl ? 'Server Apps Script Terhubung' : 'Pengaturan Server (Apps Script)';
+        if (!hasUrl) toggleLoginServer(true);
+      }
+      renderDeviceInfoCard();
+    }
+
+    function handleDeviceMismatch(message) {
+      state.isLoggedIn = false;
+      saveState();
+      try { closeSelfieModal(); } catch (_) {}
+      applyAuthGate();
+      showLoginError(message || 'NIP ini sudah terdaftar pada perangkat lain. Hubungi Admin untuk melakukan Reset Perangkat di Dashboard.');
+    }
+
+    async function saveAndTestLoginServer() {
+      const url = document.getElementById('loginCfgUrl').value.trim();
+      const box = document.getElementById('loginTestBox');
+      state.backend.url = url;
+      saveState();
+      if (!url.startsWith('https://')) {
+        box.className = 'test-box err';
+        box.textContent = 'URL harus diawali https:// (URL Web App Apps Script).';
+        applyAuthGate();
+        return;
+      }
+      box.className = 'test-box ok';
+      box.textContent = 'Menguji koneksi ke Apps Script...';
+      try {
+        const res = await getFromAppsScript('ping', '');
+        if (res && res.ok) {
+          box.className = 'test-box ok';
+          box.textContent = 'Terhubung ke "' + (res.spreadsheetName || 'Google Sheets') + '"';
+          showLoginError('');
+        } else {
+          box.className = 'test-box err';
+          box.textContent = (res && res.message) || 'Respons server tidak valid.';
+        }
+      } catch (e) {
+        box.className = 'test-box err';
+        box.textContent = 'Gagal menghubungi Apps Script. Pastikan akses diset ke "Siapa saja".';
+      }
+      applyAuthGate();
+    }
+
+    async function loginWithNip() {
+      const nip = String((document.getElementById('loginNipInput') || {}).value || '').trim();
+      if (!nip) {
+        showLoginError('Masukkan NIP pegawai terlebih dahulu.');
+        return;
+      }
+      if (!state.backend.url || !state.backend.url.startsWith('https://')) {
+        toggleLoginServer(true);
+        showLoginError('Atur URL Web App Apps Script terlebih dahulu pada Pengaturan Server di bawah.');
+        return;
+      }
+      const btn = document.getElementById('loginSubmitBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Memverifikasi NIP & Perangkat...'; }
+      showLoginError('');
+      try {
+        const q = '&nip=' + encodeURIComponent(nip) +
+          '&deviceId=' + encodeURIComponent(DEVICE_ID) +
+          '&deviceInfo=' + encodeURIComponent(DEVICE_INFO);
+        const res = await getFromAppsScript('login', q);
+        if (res && res.deviceMismatch) {
+          handleDeviceMismatch(res.message);
+          return;
+        }
+        if (res && res.ok && res.officeConfig) {
+          const c = res.officeConfig;
+          state.geofence = {
+            officeName: normalizeOfficeName(c.officeName || state.geofence.officeName),
+            latitude: Number(c.latitude || state.geofence.latitude),
+            longitude: Number(c.longitude || state.geofence.longitude),
+            radiusMeters: Number(c.radiusMeters || state.geofence.radiusMeters),
+            assignmentType: c.assignmentType || 'NORMAL',
+            assignmentNote: c.assignmentNote || '',
+            assignmentStart: c.assignmentStart || '',
+            assignmentEnd: c.assignmentEnd || '',
+            allowAnyLocation: Boolean(c.allowAnyLocation),
+            isOnLeave: Boolean(c.isOnLeave),
+            deviceBound: true,
+            deviceInfo: c.deviceInfo || DEVICE_INFO,
+            deviceBoundAt: c.deviceBoundAt || ''
+          };
+          state.profile.nip = String(c.employeeNip || nip).trim();
+          if (c.employeeFound) {
+            if (c.employeeNama) state.profile.nama = String(c.employeeNama).trim();
+            if (c.employeeJabatan) state.profile.jabatan = String(c.employeeJabatan).trim();
+            if (c.employeeDivisi) state.profile.divisi = String(c.employeeDivisi).trim();
+          }
+          state.profile.shiftStart = cleanShiftTime(c.workStart, state.profile.shiftStart || '08:00');
+          state.profile.shiftEnd = cleanShiftTime(c.workEnd, state.profile.shiftEnd || '16:00');
+          state.profile.lateToleranceMinutes = Number(c.lateToleranceMinutes != null ? c.lateToleranceMinutes : state.profile.lateToleranceMinutes);
+          state.profile.workDays = c.workDays || state.profile.workDays;
+          state.isLoggedIn = true;
+          saveState();
+          applyAuthGate();
+          fillSettingsForms();
+          renderAll();
+          refreshGps(false);
+          refreshHistoryFromSheets(true);
+          showToast('Selamat datang, ' + (state.profile.nama || state.profile.nip) + '.');
+        } else {
+          showLoginError((res && res.message) || 'Gagal login menggunakan NIP.');
+        }
+      } catch (e) {
+        showLoginError('Gagal menghubungi server Apps Script. Periksa koneksi internet dan URL server.');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Masuk'; }
+      }
+    }
+
+    function logoutUser() {
+      const ok = window.confirm('Keluar dari akun NIP ' + (state.profile.nip || '') + '?\n\nPerangkat ini tetap terikat dengan NIP Anda sampai direset oleh Admin di Dashboard.');
+      if (!ok) return;
+      state.isLoggedIn = false;
+      saveState();
+      try { closeSelfieModal(); } catch (_) {}
+      applyAuthGate();
+      showLoginError('');
+    }
+
+    function renderDeviceInfoCard() {
+      const box = document.getElementById('deviceInfoCardBox');
+      if (!box) return;
+      const devLabel = (state.geofence && state.geofence.deviceInfo) || DEVICE_INFO;
+      const boundAt = (state.geofence && state.geofence.deviceBoundAt) || '';
+      const boundBadge = (state.geofence && state.geofence.deviceBound)
+        ? '<span style="display:inline-block;padding:2px 9px;border-radius:99px;background:#D1FAE5;color:#065F46;font-size:10.5px;font-weight:800">Terikat</span>'
+        : '<span style="display:inline-block;padding:2px 9px;border-radius:99px;background:#E2E8F0;color:#334155;font-size:10.5px;font-weight:800">Aktif</span>';
+      box.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">' +
+          '<b style="color:var(--navy);font-size:13.5px">' + esc(devLabel) + '</b>' +
+          boundBadge +
+        '</div>' +
+        '<div class="mono" style="font-size:11.5px;color:var(--muted)">NIP Terikat: ' + esc(state.profile.nip || '-') + '</div>' +
+        (boundAt ? '<div style="font-size:11.5px;color:var(--navy);font-weight:600;margin-top:2px">Terdaftar sejak: ' + esc(boundAt) + '</div>' : '');
+    }
+
     function initApp() {
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
       startClock();
       maybeShowIosBanner();
+      applyAuthGate();
       fillSettingsForms();
       renderAll();
       refreshGps(false);
-      if (state.backend.url) {
+      if (state.isLoggedIn && state.backend.url) {
         pullConfigFromSheets(true);
       }
     }
@@ -2297,8 +2683,16 @@
             distanceMeters: record.distanceMeters, insideRadius: effectiveInside,
             attendanceStatus: record.attendanceStatus,
             selfieBase64: capturedDataUrl,
-            note: record.note
+            note: record.note,
+            deviceId: DEVICE_ID,
+            deviceInfo: DEVICE_INFO
           });
+          if (res && res.deviceMismatch) {
+            btn.disabled = false;
+            btn.textContent = 'Kirim Presensi';
+            handleDeviceMismatch(res.message);
+            return;
+          }
           if (res && res.ok) {
             record.syncedToSheets = true;
             if (res.record && res.record.selfieUrl) record.selfieUrl = res.record.selfieUrl;
@@ -2369,8 +2763,15 @@
             distanceMeters: rec.distanceMeters, insideRadius: rec.insideRadius,
             attendanceStatus: rec.attendanceStatus,
             selfieBase64: rec.localSelfie || '',
-            note: rec.note
+            note: rec.note,
+            deviceId: DEVICE_ID,
+            deviceInfo: DEVICE_INFO
           });
+          if (res && res.deviceMismatch) {
+            btn.disabled = false;
+            handleDeviceMismatch(res.message);
+            return;
+          }
           if (res && res.ok) {
             rec.syncedToSheets = true;
             if (res.record && res.record.selfieUrl) rec.selfieUrl = res.record.selfieUrl;
@@ -2384,11 +2785,18 @@
       showToast(okCount > 0 ? (okCount + ' data berhasil disinkronkan.') : 'Sinkronisasi gagal.');
     }
 
-    async function refreshHistoryFromSheets() {
-      if (!state.backend.url) { showToast('Atur URL Apps Script di Pengaturan dahulu.'); return; }
-      showToast('Menyinkronkan riwayat...');
+    async function refreshHistoryFromSheets(silent) {
+      if (!state.backend.url) { if (!silent) showToast('Atur URL Apps Script di Pengaturan dahulu.'); return; }
+      if (!silent) showToast('Menyinkronkan riwayat...');
       try {
-        const res = await getFromAppsScript('history', '&nip=' + encodeURIComponent(state.profile.nip));
+        const q = '&nip=' + encodeURIComponent(state.profile.nip) +
+          '&deviceId=' + encodeURIComponent(DEVICE_ID) +
+          '&deviceInfo=' + encodeURIComponent(DEVICE_INFO);
+        const res = await getFromAppsScript('history', q);
+        if (res && res.deviceMismatch) {
+          handleDeviceMismatch(res.message);
+          return;
+        }
         if (res && res.ok && Array.isArray(res.records)) {
           const unsynced = state.records.filter((r) => !r.syncedToSheets);
           const remote = res.records.map((r) => Object.assign({}, r, { syncedToSheets: true, localSelfie: '' }));
@@ -2397,12 +2805,12 @@
           state.records = Array.from(map.values()).slice(0, 80);
           saveState();
           renderAll();
-          showToast('Riwayat diperbarui dari Google Sheets.');
+          if (!silent) showToast('Riwayat diperbarui dari Google Sheets.');
         } else {
-          showToast((res && res.message) || 'Gagal memuat riwayat.');
+          if (!silent) showToast((res && res.message) || 'Gagal memuat riwayat.');
         }
       } catch (e) {
-        showToast('Tidak dapat menghubungi Google Sheets.');
+        if (!silent) showToast('Tidak dapat menghubungi Google Sheets.');
       }
     }
 
@@ -2434,6 +2842,11 @@
       document.getElementById('gLat').value = Number(state.geofence.latitude || -0.897553).toFixed(6);
       document.getElementById('gLng').value = Number(state.geofence.longitude || 119.878073).toFixed(6);
       document.getElementById('gRadius').value = state.geofence.radiusMeters || 100;
+      renderDeviceInfoCard();
+      const profDev = document.getElementById('profileDeviceText');
+      if (profDev) profDev.textContent = (state.geofence && state.geofence.deviceInfo) || DEVICE_INFO;
+      const railDev = document.getElementById('railDeviceInfo');
+      if (railDev) railDev.textContent = 'HP: ' + ((state.geofence && state.geofence.deviceInfo) || DEVICE_INFO);
     }
 
     async function saveAndTestBackend() {
@@ -2472,8 +2885,14 @@
       if (!state.backend.url) { if (!silent) showToast('Isi URL Apps Script terlebih dahulu.'); return false; }
       const targetNip = String(overrideNip != null ? overrideNip : (state.profile && state.profile.nip ? state.profile.nip : '')).trim();
       try {
-        const nipParam = targetNip ? '&nip=' + encodeURIComponent(targetNip) : '';
+        const nipParam = (targetNip ? '&nip=' + encodeURIComponent(targetNip) : '') +
+          '&deviceId=' + encodeURIComponent(DEVICE_ID) +
+          '&deviceInfo=' + encodeURIComponent(DEVICE_INFO);
         const res = await getFromAppsScript('config', nipParam);
+        if (res && res.deviceMismatch) {
+          handleDeviceMismatch(res.message);
+          return false;
+        }
         if (res && res.ok && res.officeConfig) {
           const c = res.officeConfig;
           state.geofence = {
@@ -2486,7 +2905,10 @@
             assignmentStart: c.assignmentStart || '',
             assignmentEnd: c.assignmentEnd || '',
             allowAnyLocation: Boolean(c.allowAnyLocation),
-            isOnLeave: Boolean(c.isOnLeave)
+            isOnLeave: Boolean(c.isOnLeave),
+            deviceBound: Boolean(c.deviceBound),
+            deviceInfo: c.deviceInfo || state.geofence.deviceInfo || DEVICE_INFO,
+            deviceBoundAt: c.deviceBoundAt || state.geofence.deviceBoundAt || ''
           };
           state.profile.shiftStart = cleanShiftTime(c.workStart, state.profile.shiftStart || '08:00');
           state.profile.shiftEnd = cleanShiftTime(c.workEnd, state.profile.shiftEnd || '16:00');
@@ -2562,7 +2984,7 @@
       if (btn) { btn.disabled = true; btn.textContent = 'Menarik Data...'; }
       try {
         await pullConfigFromSheets(false, nip);
-        await loadHistoryFromSheets(true);
+        await refreshHistoryFromSheets(true);
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'Tarik Data Pegawai'; }
       }
