@@ -106,6 +106,7 @@ fun AbsenKuRoot(
     val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val isRefreshingHistory by viewModel.isRefreshingHistory.collectAsStateWithLifecycle()
+    val isPullingProfile by viewModel.isPullingProfile.collectAsStateWithLifecycle()
     val connectionTestState by viewModel.connectionTestState.collectAsStateWithLifecycle()
 
     var activeSelfieType by remember { mutableStateOf<String?>(null) }
@@ -136,7 +137,8 @@ fun AbsenKuRoot(
             maxRadiusMeters = geofence.radiusMeters,
             locationReading = gpsState.reading,
             distanceMeters = gpsState.distanceMeters,
-            insideRadius = gpsState.insideRadius,
+            insideRadius = gpsState.insideRadius || geofence.allowAnyLocation,
+            isDinasLuar = geofence.allowAnyLocation,
             isSubmitting = isSubmitting,
             onRefreshGps = { viewModel.refreshLocation() },
             onConfirmSubmit = { selfiePath, note ->
@@ -290,10 +292,11 @@ fun AbsenKuRoot(
                                 backendConfig = backendConfig,
                                 gpsState = gpsState,
                                 connectionTestState = connectionTestState,
+                                isPullingProfile = isPullingProfile,
                                 onSaveBackendAndTest = { url, secret ->
                                     viewModel.saveAndTestBackend(url, secret)
                                 },
-                                onSaveProfile = { viewModel.saveEmployeeProfile(it) },
+                                onPullProfileByNip = { viewModel.pullProfileByNip(it) },
                                 onSaveGeofence = { g, push -> viewModel.saveOfficeGeofence(g, push) },
                                 onPullConfigFromSheets = { viewModel.pullOfficeConfigFromSheets() },
                                 onRefreshGps = { viewModel.refreshLocation() },

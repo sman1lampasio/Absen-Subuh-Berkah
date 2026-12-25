@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -12,6 +13,7 @@ import com.example.data.model.AttendanceRecord
 import com.example.data.model.BackendConfig
 import com.example.data.model.EmployeeProfile
 import com.example.data.model.OfficeGeofence
+import com.example.util.TimeFormatUtils
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -43,6 +45,12 @@ class PreferencesStore(private val context: Context) {
         val OFFICE_LAT = doublePreferencesKey("office_lat")
         val OFFICE_LNG = doublePreferencesKey("office_lng")
         val OFFICE_RADIUS = intPreferencesKey("office_radius")
+        val ASSIGNMENT_TYPE = stringPreferencesKey("assignment_type")
+        val ASSIGNMENT_NOTE = stringPreferencesKey("assignment_note")
+        val ASSIGNMENT_START = stringPreferencesKey("assignment_start")
+        val ASSIGNMENT_END = stringPreferencesKey("assignment_end")
+        val ALLOW_ANY_LOCATION = booleanPreferencesKey("allow_any_location")
+        val IS_ON_LEAVE = booleanPreferencesKey("is_on_leave")
 
         val APPS_SCRIPT_URL = stringPreferencesKey("apps_script_url")
         val API_SECRET = stringPreferencesKey("api_secret")
@@ -56,8 +64,8 @@ class PreferencesStore(private val context: Context) {
             nama = prefs[Keys.EMP_NAMA] ?: "Pegawai Satpol PP",
             jabatan = prefs[Keys.EMP_JABATAN] ?: "Polisi Pamong Praja Pelaksana",
             divisi = prefs[Keys.EMP_DIVISI] ?: "Satpol PP Prov. Sulteng",
-            shiftStart = prefs[Keys.EMP_SHIFT_START] ?: "08:00",
-            shiftEnd = prefs[Keys.EMP_SHIFT_END] ?: "16:00",
+            shiftStart = TimeFormatUtils.normalizeHhmm(prefs[Keys.EMP_SHIFT_START], "08:00"),
+            shiftEnd = TimeFormatUtils.normalizeHhmm(prefs[Keys.EMP_SHIFT_END], "16:00"),
             lateToleranceMinutes = prefs[Keys.EMP_LATE_TOLERANCE] ?: 15,
             workDays = prefs[Keys.EMP_WORK_DAYS] ?: "Senin - Jumat"
         )
@@ -68,7 +76,13 @@ class PreferencesStore(private val context: Context) {
             officeName = prefs[Keys.OFFICE_NAME] ?: "Satuan Polisi Pamong Praja Prov. Sulteng",
             latitude = prefs[Keys.OFFICE_LAT] ?: -0.897553,
             longitude = prefs[Keys.OFFICE_LNG] ?: 119.878073,
-            radiusMeters = prefs[Keys.OFFICE_RADIUS] ?: 100
+            radiusMeters = prefs[Keys.OFFICE_RADIUS] ?: 100,
+            assignmentType = prefs[Keys.ASSIGNMENT_TYPE] ?: "NORMAL",
+            assignmentNote = prefs[Keys.ASSIGNMENT_NOTE] ?: "",
+            assignmentStart = prefs[Keys.ASSIGNMENT_START] ?: "",
+            assignmentEnd = prefs[Keys.ASSIGNMENT_END] ?: "",
+            allowAnyLocation = prefs[Keys.ALLOW_ANY_LOCATION] ?: false,
+            isOnLeave = prefs[Keys.IS_ON_LEAVE] ?: false
         )
     }
 
@@ -94,8 +108,8 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.EMP_NAMA] = profile.nama.trim()
             prefs[Keys.EMP_JABATAN] = profile.jabatan.trim()
             prefs[Keys.EMP_DIVISI] = profile.divisi.trim()
-            prefs[Keys.EMP_SHIFT_START] = profile.shiftStart.trim()
-            prefs[Keys.EMP_SHIFT_END] = profile.shiftEnd.trim()
+            prefs[Keys.EMP_SHIFT_START] = TimeFormatUtils.normalizeHhmm(profile.shiftStart, "08:00")
+            prefs[Keys.EMP_SHIFT_END] = TimeFormatUtils.normalizeHhmm(profile.shiftEnd, "16:00")
             prefs[Keys.EMP_LATE_TOLERANCE] = profile.lateToleranceMinutes.coerceIn(0, 120)
             prefs[Keys.EMP_WORK_DAYS] = profile.workDays.trim().ifBlank { "Senin - Jumat" }
         }
@@ -107,6 +121,12 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.OFFICE_LAT] = geofence.latitude
             prefs[Keys.OFFICE_LNG] = geofence.longitude
             prefs[Keys.OFFICE_RADIUS] = geofence.radiusMeters.coerceIn(20, 5000)
+            prefs[Keys.ASSIGNMENT_TYPE] = geofence.assignmentType.ifBlank { "NORMAL" }
+            prefs[Keys.ASSIGNMENT_NOTE] = geofence.assignmentNote.trim()
+            prefs[Keys.ASSIGNMENT_START] = geofence.assignmentStart.trim()
+            prefs[Keys.ASSIGNMENT_END] = geofence.assignmentEnd.trim()
+            prefs[Keys.ALLOW_ANY_LOCATION] = geofence.allowAnyLocation
+            prefs[Keys.IS_ON_LEAVE] = geofence.isOnLeave
         }
     }
 

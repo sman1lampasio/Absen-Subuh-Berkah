@@ -222,13 +222,14 @@ private fun AttendanceHistoryCard(
 ) {
     val isCheckIn = record.type == AttendanceType.MASUK
     val statusColor = when (record.attendanceStatus) {
-        AttendanceStatus.TEPAT_WAKTU -> EmeraldVerified
+        AttendanceStatus.TEPAT_WAKTU, AttendanceStatus.DINAS_LUAR -> EmeraldVerified
         AttendanceStatus.TERLAMBAT -> AmberWarning
         else -> NavyPrimary
     }
     val statusLabel = when (record.attendanceStatus) {
         AttendanceStatus.TEPAT_WAKTU -> "Tepat Waktu"
         AttendanceStatus.TERLAMBAT -> "Terlambat"
+        AttendanceStatus.DINAS_LUAR -> "Dinas Luar"
         AttendanceStatus.PULANG -> "Pulang"
         else -> record.attendanceStatus
     }
@@ -349,7 +350,9 @@ private fun AttendanceHistoryCard(
                             Locale.US,
                             "%.0fm (%s) • %.4f, %.4f",
                             record.distanceMeters,
-                            if (record.insideRadius) "Dalam Radius" else "Luar Radius",
+                            if (record.attendanceStatus == AttendanceStatus.DINAS_LUAR) "Dinas Luar"
+                            else if (record.insideRadius) "Dalam Radius"
+                            else "Luar Radius",
                             record.latitude,
                             record.longitude
                         ),

@@ -353,19 +353,40 @@
 
     .hero-shift-row {
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
     }
-    .shift-title { font-size: 16px; font-weight: 800; line-height: 1.2; }
+    .shift-main-line {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .shift-title {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: 0.3px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .shift-tz {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: rgba(255,255,255,0.68);
+      letter-spacing: 0.6px;
+    }
     .hero-date-pill {
       font-size: 10.5px;
       font-weight: 600;
-      color: rgba(255,255,255,0.90);
+      color: rgba(255,255,255,0.92);
       background: rgba(255,255,255,0.11);
-      padding: 4px 9px;
+      border: 1px solid rgba(255,255,255,0.15);
+      padding: 5px 10px;
       border-radius: 8px;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
     /* Geofence Box inside Hero */
@@ -1140,9 +1161,15 @@
               </div>
 
               <div class="hero-shift-row">
-                <div>
-                  <div id="shiftHoursText" class="shift-title num">08:00 – 16:00</div>
-                  <div style="font-size:10.5px;font-weight:800;color:var(--gold);letter-spacing:0.75px;margin-top:2px">#BERANI • BERINTEGRITAS</div>
+                <div style="min-width:0">
+                  <div class="shift-main-line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;align-self:center">
+                      <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+                    </svg>
+                    <span id="shiftHoursText" class="shift-title mono">08:00 – 16:00</span>
+                    <span class="shift-tz">WITA</span>
+                  </div>
+                  <div style="font-size:10px;font-weight:800;color:var(--gold);letter-spacing:0.8px;margin-top:3px">#BERANI • BERINTEGRITAS</div>
                 </div>
                 <div id="heroDatePill" class="hero-date-pill">-- --- ----</div>
               </div>
@@ -1514,7 +1541,13 @@
         officeName: 'Satuan Polisi Pamong Praja Prov. Sulteng',
         latitude: -0.897553,
         longitude: 119.878073,
-        radiusMeters: 100
+        radiusMeters: 100,
+        assignmentType: 'NORMAL',
+        assignmentNote: '',
+        assignmentStart: '',
+        assignmentEnd: '',
+        allowAnyLocation: false,
+        isOnLeave: false
       },
       records: [],
       iosBannerDismissed: false
@@ -1540,14 +1573,25 @@
       } catch (e) {}
     })();
 
+    function cleanShiftTime(val, fallback) {
+      const m = String(val || '').match(/\b(\d{1,2})[:.](\d{2})(?::\d{2})?\b/);
+      if (!m) return fallback || '08:00';
+      const h = Number(m[1]), mn = Number(m[2]);
+      if (isNaN(h) || isNaN(mn) || h < 0 || h > 23 || mn < 0 || mn > 59) return fallback || '08:00';
+      return String(h).padStart(2, '0') + ':' + String(mn).padStart(2, '0');
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
         const parsed = JSON.parse(raw);
+        const prof = Object.assign({}, DEFAULT_STATE.profile, parsed.profile || {});
+        prof.shiftStart = cleanShiftTime(prof.shiftStart, '08:00');
+        prof.shiftEnd = cleanShiftTime(prof.shiftEnd, '16:00');
         return {
           backend: Object.assign({}, DEFAULT_STATE.backend, parsed.backend || {}),
-          profile: Object.assign({}, DEFAULT_STATE.profile, parsed.profile || {}),
+          profile: prof,
           geofence: Object.assign({}, DEFAULT_STATE.geofence, parsed.geofence || {}),
           records: Array.isArray(parsed.records) ? parsed.records : [],
           iosBannerDismissed: Boolean(parsed.iosBannerDismissed)
@@ -1662,8 +1706,8 @@
 
     function computeAttendanceStatus(type, hhmmss) {
       if (type === 'PULANG') return 'PULANG';
-      const [sh, sm] = String(state.profile.shiftStart || '08:00').split(':').map(Number);
-      const [ch, cm] = String(hhmmss || '00:00').substring(0, 5).split(':').map(Number);
+      const [sh, sm] = cleanShiftTime(state.profile.shiftStart, '08:00').split(':').map(Number);
+      const [ch, cm] = cleanShiftTime(hhmmss, '00:00').split(':').map(Number);
       const limit = (sh || 8) * 60 + (sm || 0) + Number(state.profile.lateToleranceMinutes || 0);
       const actual = (ch || 0) * 60 + (cm || 0);
       return actual <= limit ? 'TEPAT_WAKTU' : 'TERLAMBAT';
@@ -1720,23 +1764,43 @@
       const nativeBtn = document.getElementById('nativeCamBtn');
       const submitBtn = document.getElementById('submitAttendanceBtn');
       const maxR = Number(state.geofence.radiusMeters || 100);
+      const isCuti = Boolean(state.geofence.isOnLeave);
+      const isDinasLuar = Boolean(state.geofence.allowAnyLocation);
       const hasGps = Boolean(gpsState.reading && !gpsState.error);
-      const allowed = hasGps && Boolean(gpsState.insideRadius);
+      const allowed = !isCuti && hasGps && (Boolean(gpsState.insideRadius) || isDinasLuar);
 
       const today = getTodayIso();
       const todayIn = state.records.find((r) => r.date === today && r.type === 'MASUK');
       const todayOut = state.records.find((r) => r.date === today && r.type === 'PULANG');
 
       if (cta && ctaLabel) {
-        if (!hasGps) {
+        if (isCuti) {
+          const period = [state.geofence.assignmentStart, state.geofence.assignmentEnd].filter(Boolean).join(' s/d ');
+          cta.disabled = true;
+          cta.className = 'btn btn-cta';
+          cta.style.background = '#FEF3C7';
+          cta.style.color = '#92400E';
+          ctaLabel.textContent = 'Sedang Cuti (Tidak Perlu Absen)';
+          if (lockNotice) {
+            lockNotice.style.display = 'block';
+            lockNotice.style.background = '#FEF3C7';
+            lockNotice.style.color = '#92400E';
+            lockNotice.textContent = 'Anda tercatat sedang CUTI' + (period ? ' (' + period + ')' : '') +
+              (state.geofence.assignmentNote ? ' • ' + state.geofence.assignmentNote : '') + '. Presensi dinonaktifkan sementara.';
+          }
+        } else if (!hasGps) {
           cta.disabled = false;
           cta.className = 'btn btn-primary btn-cta';
+          cta.style.background = '';
+          cta.style.color = '';
           ctaLabel.textContent = gpsState.loading ? 'Memindai Lokasi GPS...' : 'Perbarui GPS untuk Presensi';
           if (lockNotice) {
             lockNotice.style.display = gpsState.error ? 'block' : 'none';
+            lockNotice.style.background = '';
+            lockNotice.style.color = '';
             lockNotice.textContent = gpsState.error || '';
           }
-        } else if (!gpsState.insideRadius) {
+        } else if (!isDinasLuar && !gpsState.insideRadius) {
           const d = Math.round(gpsState.distanceMeters || 0);
           cta.disabled = true;
           cta.className = 'btn btn-cta';
@@ -1745,6 +1809,8 @@
           ctaLabel.textContent = 'Di Luar Lokasi (' + d + 'm / maks ' + maxR + 'm)';
           if (lockNotice) {
             lockNotice.style.display = 'block';
+            lockNotice.style.background = '';
+            lockNotice.style.color = '';
             lockNotice.textContent = 'Presensi hanya dapat dilakukan di dalam radius ' + maxR + 'm dari lokasi yang ditentukan di Dashboard Admin.';
           }
         } else {
@@ -1753,10 +1819,10 @@
           cta.style.color = '';
           if (!todayIn) {
             cta.className = 'btn btn-primary btn-cta';
-            ctaLabel.textContent = 'Check-In Masuk (Selfie & GPS)';
+            ctaLabel.textContent = isDinasLuar ? 'Check-In Masuk (Dinas Luar)' : 'Check-In Masuk (Selfie & GPS)';
           } else if (!todayOut) {
             cta.className = 'btn btn-emerald btn-cta';
-            ctaLabel.textContent = 'Check-Out Pulang (Selfie & GPS)';
+            ctaLabel.textContent = isDinasLuar ? 'Check-Out Pulang (Dinas Luar)' : 'Check-Out Pulang (Selfie & GPS)';
           } else {
             cta.className = 'btn btn-emerald btn-cta';
             ctaLabel.textContent = 'Presensi Ulang (Selfie & GPS)';
@@ -1781,6 +1847,19 @@
       const iconEl = document.getElementById('slotGpsIcon');
       const modalBanner = document.getElementById('modalGpsBanner');
       const maxR = Number(state.geofence.radiusMeters || 100);
+      const isCuti = Boolean(state.geofence.isOnLeave);
+      const isDinasLuar = Boolean(state.geofence.allowAnyLocation);
+
+      if (isCuti) {
+        if (inline) inline.className = 'geo-status';
+        if (textEl) textEl.textContent = 'Status CUTI aktif • Presensi tidak diperlukan';
+        if (distEl) distEl.textContent = '--';
+        if (badgeEl) { badgeEl.textContent = 'Cuti'; badgeEl.className = 'slot-badge warn'; }
+        if (iconEl) iconEl.className = 'slot-circle warn';
+        if (modalBanner) { modalBanner.className = 'gps-banner warn'; modalBanner.textContent = 'Anda sedang berstatus CUTI. Presensi dinonaktifkan.'; }
+        updateGpsLockControls();
+        return;
+      }
 
       if (gpsState.loading) {
         if (inline) inline.className = 'geo-status';
@@ -1802,7 +1881,13 @@
 
       const d = Math.round(gpsState.distanceMeters || 0);
       const acc = Math.round(gpsState.reading.accuracy || 0);
-      if (gpsState.insideRadius) {
+      if (isDinasLuar) {
+        if (inline) inline.className = 'geo-status ok';
+        if (textEl) textEl.textContent = 'Dinas Luar • Bebas Lokasi (' + d + 'm dari kantor)';
+        if (badgeEl) { badgeEl.textContent = 'Bebas Lokasi'; badgeEl.className = 'slot-badge ok'; }
+        if (iconEl) iconEl.className = 'slot-circle ok';
+        if (modalBanner) { modalBanner.className = 'gps-banner ok'; modalBanner.textContent = 'DINAS LUAR • Bebas Lokasi (' + d + ' m dari kantor) • Akurasi ±' + acc + ' m'; }
+      } else if (gpsState.insideRadius) {
         if (inline) inline.className = 'geo-status ok';
         if (textEl) textEl.textContent = 'Dalam Radius (' + d + 'm / maks ' + maxR + 'm) • Terverifikasi';
         if (badgeEl) { badgeEl.textContent = 'Dalam Area'; badgeEl.className = 'slot-badge ok'; }
@@ -1840,15 +1925,34 @@
       document.getElementById('profileRoleText').textContent =
         String(state.profile.jabatan || '').toUpperCase() + ' • ' + state.profile.divisi;
 
-      document.getElementById('shiftHoursText').textContent = state.profile.shiftStart + ' – ' + state.profile.shiftEnd;
-      document.getElementById('officeNameHero').textContent = String(state.geofence.officeName || '').toUpperCase();
+      const shiftStartClean = cleanShiftTime(state.profile.shiftStart, '08:00');
+      const shiftEndClean = cleanShiftTime(state.profile.shiftEnd, '16:00');
+      document.getElementById('shiftHoursText').textContent = shiftStartClean + ' – ' + shiftEndClean;
+      const isCuti = Boolean(state.geofence.isOnLeave);
+      const isDinasLuar = Boolean(state.geofence.allowAnyLocation);
+      const assignmentPeriod = [state.geofence.assignmentStart, state.geofence.assignmentEnd].filter(Boolean).join(' s/d ');
+      document.getElementById('officeNameHero').textContent = isCuti
+        ? 'SEDANG CUTI'
+        : isDinasLuar
+          ? 'DINAS LUAR • BEBAS LOKASI'
+          : String(state.geofence.officeName || '').toUpperCase();
       const radHero = document.getElementById('officeRadiusHero');
-      if (radHero) radHero.textContent = 'Radius presensi ' + state.geofence.radiusMeters + 'm dari lokasi kantor';
+      if (radHero) {
+        if (isCuti) {
+          radHero.textContent = [assignmentPeriod, state.geofence.assignmentNote].filter(Boolean).join(' • ') || 'Izin cuti aktif • Presensi tidak diperlukan';
+        } else if (isDinasLuar) {
+          radHero.textContent = [assignmentPeriod, state.geofence.assignmentNote || 'Presensi diizinkan di lokasi manapun'].filter(Boolean).join(' • ');
+        } else {
+          radHero.textContent = 'Radius presensi ' + state.geofence.radiusMeters + 'm dari lokasi kantor';
+        }
+      }
 
       const statusText = document.getElementById('dutyStatusText');
       const statusDot = document.getElementById('dutyStatusDot');
       if (statusText && statusDot) {
-        if (todayIn && todayOut) { statusText.textContent = 'SELESAI'; statusDot.style.background = '#10B981'; }
+        if (isCuti) { statusText.textContent = 'CUTI'; statusDot.style.background = '#F59E0B'; }
+        else if (isDinasLuar) { statusText.textContent = 'DINAS LUAR'; statusDot.style.background = '#10B981'; }
+        else if (todayIn && todayOut) { statusText.textContent = 'SELESAI'; statusDot.style.background = '#10B981'; }
         else if (todayIn) { statusText.textContent = 'BERTUGAS'; statusDot.style.background = '#EAB308'; }
         else { statusText.textContent = 'SIAP DINAS'; statusDot.style.background = '#34D399'; }
       }
@@ -1878,12 +1982,12 @@
       if (todayIn) {
         inTime.textContent = String(todayIn.time).slice(0, 5);
         const late = todayIn.attendanceStatus === 'TERLAMBAT';
-        inBadge.textContent = late ? 'Terlambat' : 'Terverifikasi';
+        inBadge.textContent = late ? 'Terlambat' : (todayIn.attendanceStatus === 'DINAS_LUAR' ? 'Dinas Luar' : 'Terverifikasi');
         inBadge.className = 'slot-badge ' + (late ? 'warn' : 'ok');
         if (inIcon) inIcon.className = 'slot-circle ' + (late ? 'warn' : 'ok');
       } else {
         inTime.textContent = '--:--';
-        inBadge.textContent = 'Buka ' + state.profile.shiftStart;
+        inBadge.textContent = 'Buka ' + shiftStartClean;
         inBadge.className = 'slot-badge';
         if (inIcon) inIcon.className = 'slot-circle';
       }
@@ -1898,7 +2002,7 @@
         if (outIcon) outIcon.className = 'slot-circle ok';
       } else {
         outTime.textContent = '--:--';
-        outBadge.textContent = 'Buka ' + state.profile.shiftEnd;
+        outBadge.textContent = 'Buka ' + shiftEndClean;
         outBadge.className = 'slot-badge';
         if (outIcon) outIcon.className = 'slot-circle';
       }
@@ -1940,6 +2044,7 @@
       if (latest) {
         const st = latest.attendanceStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu'
           : latest.attendanceStatus === 'TERLAMBAT' ? 'Terlambat'
+          : latest.attendanceStatus === 'DINAS_LUAR' ? 'Dinas Luar'
           : latest.attendanceStatus;
         document.getElementById('activityTitle').textContent = 'Aktivitas Terakhir • ' + latest.type;
         document.getElementById('activitySub').textContent = latest.date + ' ' + String(latest.time).slice(0, 5) + ' • ' + st;
@@ -1985,9 +2090,9 @@
       }
       list.innerHTML = filtered.map((r) => {
         const photo = r.localSelfie || r.selfieUrl || '';
-        const stClass = r.attendanceStatus === 'TEPAT_WAKTU' ? 'b-ok' : (r.attendanceStatus === 'TERLAMBAT' ? 'b-warn' : 'b-navy');
-        const stText = r.attendanceStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : (r.attendanceStatus === 'TERLAMBAT' ? 'Terlambat' : r.attendanceStatus);
-        const radText = Math.round(Number(r.distanceMeters || 0)) + 'm (' + (r.insideRadius ? 'Dalam Radius' : 'Luar Radius') + ')';
+        const stClass = (r.attendanceStatus === 'TEPAT_WAKTU' || r.attendanceStatus === 'DINAS_LUAR') ? 'b-ok' : (r.attendanceStatus === 'TERLAMBAT' ? 'b-warn' : 'b-navy');
+        const stText = r.attendanceStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : (r.attendanceStatus === 'TERLAMBAT' ? 'Terlambat' : (r.attendanceStatus === 'DINAS_LUAR' ? 'Dinas Luar' : r.attendanceStatus));
+        const radText = Math.round(Number(r.distanceMeters || 0)) + 'm (' + (r.attendanceStatus === 'DINAS_LUAR' ? 'Dinas Luar' : (r.insideRadius ? 'Dalam Radius' : 'Luar Radius')) + ')';
         return (
           '<div class="card history-card" onclick="openDetailById(\'' + esc(r.id) + '\')">' +
             '<div class="history-thumb">' + (photo ? '<img src="' + esc(photo) + '" alt="Selfie">' : '<span>SP</span>') + '</div>' +
@@ -2017,7 +2122,7 @@
         ['Tanggal / Waktu', rec.date + ' • ' + rec.time],
         ['Nama / NIP', rec.nama + ' (' + rec.nip + ')'],
         ['Status', String(rec.attendanceStatus || '').replace('_', ' ')],
-        ['Jarak Kantor', Math.round(rec.distanceMeters || 0) + ' m (' + (rec.insideRadius ? 'Dalam Radius' : 'Luar Radius') + ')'],
+        ['Jarak Kantor', Math.round(rec.distanceMeters || 0) + ' m (' + (rec.attendanceStatus === 'DINAS_LUAR' ? 'Dinas Luar' : (rec.insideRadius ? 'Dalam Radius' : 'Luar Radius')) + ')'],
         ['Koordinat', Number(rec.latitude || 0).toFixed(6) + ', ' + Number(rec.longitude || 0).toFixed(6)],
         ['Sinkron Sheets', rec.syncedToSheets ? 'Tersinkron' : 'Menunggu Sinkronisasi'],
         ['Catatan', rec.note || '-']
@@ -2034,6 +2139,10 @@
     }
 
     function openSelfieModal(forceType) {
+      if (state.geofence.isOnLeave) {
+        showToast('Anda sedang berstatus CUTI. Presensi tidak diperlukan hari ini.');
+        return;
+      }
       if (!gpsState.reading) {
         showToast('Mengambil lokasi GPS terlebih dahulu...');
         refreshGps(true);
@@ -2045,7 +2154,7 @@
       );
       gpsState.distanceMeters = distCheck;
       gpsState.insideRadius = distCheck <= Number(state.geofence.radiusMeters || 100);
-      if (!gpsState.insideRadius) {
+      if (!state.geofence.allowAnyLocation && !gpsState.insideRadius) {
         renderGpsUi();
         showToast('Presensi ditolak! Anda di luar lokasi dashboard (' + Math.round(distCheck) + 'm, maks ' + state.geofence.radiusMeters + 'm).');
         return;
@@ -2180,6 +2289,7 @@
     }
 
     async function submitAttendance() {
+      if (state.geofence.isOnLeave) { showToast('Anda sedang berstatus CUTI. Presensi tidak diperlukan hari ini.'); return; }
       if (!capturedDataUrl) { showToast('Ambil foto selfie terlebih dahulu.'); return; }
       if (!gpsState.reading) { showToast('Lokasi GPS belum tersedia. Perbarui GPS.'); return; }
 
@@ -2188,9 +2298,10 @@
         Number(state.geofence.latitude), Number(state.geofence.longitude)
       );
       const maxR = Number(state.geofence.radiusMeters || 100);
+      const isDinasLuar = Boolean(state.geofence.allowAnyLocation);
       gpsState.distanceMeters = verifiedDist;
       gpsState.insideRadius = verifiedDist <= maxR;
-      if (!gpsState.insideRadius) {
+      if (!isDinasLuar && !gpsState.insideRadius) {
         renderGpsUi();
         showToast('Presensi ditolak! Di luar lokasi dashboard (' + Math.round(verifiedDist) + 'm, maks ' + maxR + 'm).');
         return;
@@ -2202,7 +2313,14 @@
 
       const dateStr = getTodayIso();
       const timeStr = getNowTime();
-      const status = computeAttendanceStatus(activeAttendanceType, timeStr);
+      const status = activeAttendanceType === 'PULANG'
+        ? 'PULANG'
+        : (isDinasLuar ? 'DINAS_LUAR' : computeAttendanceStatus(activeAttendanceType, timeStr));
+      const rawNote = document.getElementById('attendanceNote').value.trim();
+      const finalNote = (isDinasLuar && !/^\[Dinas Luar\]/i.test(rawNote))
+        ? (rawNote ? '[Dinas Luar] ' + rawNote : '[Dinas Luar]')
+        : rawNote;
+      const effectiveInside = gpsState.insideRadius || isDinasLuar;
       const record = {
         id: 'web_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
         date: dateStr,
@@ -2215,11 +2333,11 @@
         latitude: gpsState.reading.latitude,
         longitude: gpsState.reading.longitude,
         distanceMeters: Number(verifiedDist),
-        insideRadius: true,
+        insideRadius: effectiveInside,
         attendanceStatus: status,
         selfieUrl: '',
         localSelfie: capturedDataUrl,
-        note: document.getElementById('attendanceNote').value.trim(),
+        note: finalNote,
         syncedToSheets: false
       };
 
@@ -2231,7 +2349,7 @@
             id: record.id, date: record.date, time: record.time,
             nip: record.nip, nama: record.nama, jabatan: record.jabatan, divisi: record.divisi,
             latitude: record.latitude, longitude: record.longitude,
-            distanceMeters: record.distanceMeters, insideRadius: true,
+            distanceMeters: record.distanceMeters, insideRadius: effectiveInside,
             attendanceStatus: record.attendanceStatus,
             selfieBase64: capturedDataUrl,
             note: record.note
@@ -2391,17 +2509,24 @@
     async function pullConfigFromSheets(silent) {
       if (!state.backend.url) { if (!silent) showToast('Isi URL Apps Script terlebih dahulu.'); return; }
       try {
-        const res = await getFromAppsScript('config', '');
+        const nipParam = state.profile && state.profile.nip ? '&nip=' + encodeURIComponent(state.profile.nip.trim()) : '';
+        const res = await getFromAppsScript('config', nipParam);
         if (res && res.ok && res.officeConfig) {
           const c = res.officeConfig;
           state.geofence = {
             officeName: c.officeName || state.geofence.officeName,
             latitude: Number(c.latitude || state.geofence.latitude),
             longitude: Number(c.longitude || state.geofence.longitude),
-            radiusMeters: Number(c.radiusMeters || state.geofence.radiusMeters)
+            radiusMeters: Number(c.radiusMeters || state.geofence.radiusMeters),
+            assignmentType: c.assignmentType || 'NORMAL',
+            assignmentNote: c.assignmentNote || '',
+            assignmentStart: c.assignmentStart || '',
+            assignmentEnd: c.assignmentEnd || '',
+            allowAnyLocation: Boolean(c.allowAnyLocation),
+            isOnLeave: Boolean(c.isOnLeave)
           };
-          state.profile.shiftStart = c.workStart || state.profile.shiftStart;
-          state.profile.shiftEnd = c.workEnd || state.profile.shiftEnd;
+          state.profile.shiftStart = cleanShiftTime(c.workStart, state.profile.shiftStart || '08:00');
+          state.profile.shiftEnd = cleanShiftTime(c.workEnd, state.profile.shiftEnd || '16:00');
           state.profile.lateToleranceMinutes = Number(c.lateToleranceMinutes != null ? c.lateToleranceMinutes : state.profile.lateToleranceMinutes);
           state.profile.workDays = c.workDays || state.profile.workDays;
           if (gpsState.reading) {
@@ -2414,7 +2539,11 @@
           saveState();
           fillSettingsForms();
           renderAll();
-          if (!silent) showToast('Jadwal & titik lokasi dashboard disinkronkan.');
+          if (!silent) {
+            const extra = state.geofence.isOnLeave ? ' • Status: Sedang Cuti'
+              : (state.geofence.allowAnyLocation ? ' • Status: Dinas Luar (Bebas Lokasi)' : '');
+            showToast('Jadwal & titik lokasi dashboard disinkronkan' + extra + '.');
+          }
         }
       } catch (e) {
         if (!silent) showToast('Gagal menarik jadwal dari Sheets.');
@@ -2435,7 +2564,12 @@
       });
       saveState();
       renderAll();
-      showToast('Profil pegawai tersimpan.');
+      if (state.backend.url) {
+        pullConfigFromSheets(true);
+        showToast('Profil tersimpan & menyinkronkan lokasi/jam tugas...');
+      } else {
+        showToast('Profil pegawai tersimpan.');
+      }
     }
 
     function fillCurrentGpsToForm() {

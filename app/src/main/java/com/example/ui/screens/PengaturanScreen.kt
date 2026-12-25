@@ -1,12 +1,8 @@
 package com.example.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,23 +18,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -50,7 +40,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.BackendConfig
 import com.example.data.model.EmployeeProfile
 import com.example.data.model.OfficeGeofence
-import com.example.data.network.AppsScriptTemplate
 import com.example.ui.ConnectionTestState
 import com.example.ui.HomeGpsState
 import com.example.ui.theme.CrimsonError
@@ -86,8 +75,9 @@ fun PengaturanScreen(
     backendConfig: BackendConfig,
     gpsState: HomeGpsState,
     connectionTestState: ConnectionTestState,
+    isPullingProfile: Boolean,
     onSaveBackendAndTest: (url: String, secret: String) -> Unit,
-    onSaveProfile: (EmployeeProfile) -> Unit,
+    onPullProfileByNip: (nip: String) -> Unit,
     onSaveGeofence: (OfficeGeofence, pushToSheets: Boolean) -> Unit,
     onPullConfigFromSheets: () -> Unit,
     onRefreshGps: () -> Unit,
@@ -97,14 +87,7 @@ fun PengaturanScreen(
 
     var scriptUrl by remember(backendConfig.appsScriptUrl) { mutableStateOf(backendConfig.appsScriptUrl) }
     var apiSecret by remember(backendConfig.apiSecret) { mutableStateOf(backendConfig.apiSecret) }
-
     var nip by remember(profile.nip) { mutableStateOf(profile.nip) }
-    var nama by remember(profile.nama) { mutableStateOf(profile.nama) }
-    var jabatan by remember(profile.jabatan) { mutableStateOf(profile.jabatan) }
-    var divisi by remember(profile.divisi) { mutableStateOf(profile.divisi) }
-
-    var showAppsScriptDialog by remember { mutableStateOf(false) }
-    var copiedBanner by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         onResetTestState()
@@ -236,19 +219,6 @@ fun PengaturanScreen(
                             Text("Simpan & Tes Koneksi Sheets", fontWeight = FontWeight.Bold)
                         }
 
-                        OutlinedButton(
-                            onClick = { showAppsScriptDialog = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("view_code_gs_button"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Panduan & Salin Kode Code.gs", fontWeight = FontWeight.SemiBold)
-                        }
-
                         if (backendConfig.isConfigured) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedButton(
@@ -284,7 +254,7 @@ fun PengaturanScreen(
                 }
             }
 
-            // 2. Employee Profile Card
+            // 2. Employee NIP & Pull Data Card (clean & minimal)
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -294,72 +264,103 @@ fun PengaturanScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Badge, contentDescription = null, tint = NavyPrimary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Profil Pegawai",
+                                text = "Identitas Pegawai",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
+                        Text(
+                            text = "Masukkan NIP pegawai lalu ketuk Tarik Data untuk mengambil nama, jabatan, lokasi pos, dan jadwal dari Dashboard.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
                         OutlinedTextField(
                             value = nip,
                             onValueChange = { nip = it },
                             label = { Text("NIP Pegawai") },
+                            placeholder = { Text("Contoh: 198501012010011001") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { if (!isPullingProfile) onPullProfileByNip(nip) }
+                            ),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("profile_nip_input")
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_nip_input")
                         )
-                        OutlinedTextField(
-                            value = nama,
-                            onValueChange = { nama = it },
-                            label = { Text("Nama Pegawai") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("profile_nama_input")
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = jabatan,
-                                onValueChange = { jabatan = it },
-                                label = { Text("Jabatan") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = divisi,
-                                onValueChange = { divisi = it },
-                                label = { Text("Divisi") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+
                         Button(
-                            onClick = {
-                                onSaveProfile(
-                                    profile.copy(
-                                        nip = nip.ifBlank { "198501012010011001" },
-                                        nama = nama.ifBlank { "Pegawai Satpol PP" },
-                                        jabatan = jabatan.ifBlank { "Polisi Pamong Praja" },
-                                        divisi = divisi.ifBlank { "Satpol PP Prov. Sulteng" }
-                                    )
-                                )
-                            },
+                            onClick = { onPullProfileByNip(nip) },
+                            enabled = !isPullingProfile && nip.isNotBlank(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("save_profile_button"),
-                            shape = RoundedCornerShape(12.dp)
+                                .testTag("pull_profile_by_nip_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary)
                         ) {
-                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Simpan Profil Pegawai", fontWeight = FontWeight.Bold)
+                            if (isPullingProfile) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Menarik Data...", fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Tarik Data Pegawai", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pulled_profile_summary")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = profile.nama,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "NIP. ${profile.nip}",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${profile.jabatan} • ${profile.divisi}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NavyPrimary,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -455,81 +456,5 @@ fun PengaturanScreen(
                 }
             }
         }
-    }
-
-    if (showAppsScriptDialog) {
-        AlertDialog(
-            onDismissRequest = { showAppsScriptDialog = false },
-            title = {
-                Text(
-                    text = "Setup Backend Google Sheets",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "1. Buat Google Sheets baru di Google Drive.\n" +
-                            "2. Buka menu Ekstensi -> Apps Script.\n" +
-                            "3. Hapus kode default, lalu tempel kode di bawah ini dan Simpan.\n" +
-                            "4. Klik Terapkan (Deploy) -> Deployment baru -> Aplikasi Web.\n" +
-                            "5. Eksekusi sebagai: Saya | Yang memiliki akses: Siapa saja (Anyone).\n" +
-                            "6. Salin URL Web App (/exec) ke kolom URL di Pengaturan.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (copiedBanner) {
-                        Text(
-                            text = "Kode Code.gs disalin ke clipboard!",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldVerified,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Surface(
-                        color = Color(0xFF0F172A),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(10.dp)
-                                .verticalScroll(rememberScrollState())
-                                .horizontalScroll(rememberScrollState())
-                        ) {
-                            Text(
-                                text = AppsScriptTemplate.CODE_GS,
-                                fontFamily = JetBrainsMonoFamily,
-                                fontSize = 10.sp,
-                                color = Color(0xFFE2E8F0)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("B-INTEG Code.gs", AppsScriptTemplate.CODE_GS))
-                        copiedBanner = true
-                    }
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Salin Code.gs")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAppsScriptDialog = false }) {
-                    Text("Tutup")
-                }
-            }
-        )
     }
 }

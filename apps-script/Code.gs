@@ -15,6 +15,7 @@
 const SHEET_ABSENSI = 'Absensi';
 const SHEET_PEGAWAI = 'Pegawai';
 const SHEET_PENGATURAN = 'Pengaturan';
+const SHEET_IZIN = 'Izin_Cuti_DL';
 const DRIVE_FOLDER_NAME = 'AbsenKu_Selfies_SatpolPP';
 const DEFAULT_OFFICE_NAME = 'Satuan Polisi Pamong Praja Prov. Sulteng';
 
@@ -35,8 +36,13 @@ function getOrCreateSheets() {
   let pegawai = ss.getSheetByName(SHEET_PEGAWAI) || ss.getSheetByName('Karyawan');
   if (!pegawai) {
     pegawai = ss.insertSheet(SHEET_PEGAWAI);
-    pegawai.appendRow(['nip', 'nama', 'jabatan', 'divisi', 'shift_mulai', 'shift_selesai', 'aktif']);
+    pegawai.appendRow([
+      'nip', 'nama', 'jabatan', 'divisi', 'shift_mulai', 'shift_selesai', 'aktif',
+      'lokasi_nama', 'latitude', 'longitude', 'radius_meters', 'toleransi_menit', 'hari_kerja'
+    ]);
     pegawai.setFrozenRows(1);
+  } else {
+    ensurePegawaiHeaders_(pegawai);
   }
 
   let pengaturan = ss.getSheetByName(SHEET_PENGATURAN);
@@ -54,7 +60,14 @@ function getOrCreateSheets() {
     pengaturan.setFrozenRows(1);
   }
 
-  return { ss, absensi, pegawai, pengaturan };
+  let izin = ss.getSheetByName(SHEET_IZIN);
+  if (!izin) {
+    izin = ss.insertSheet(SHEET_IZIN);
+    izin.appendRow(['id', 'nip', 'nama', 'jenis', 'mulai', 'selesai', 'keterangan', 'status', 'created_at']);
+    izin.setFrozenRows(1);
+  }
+
+  return { ss, absensi, pegawai, pengaturan, izin };
 }
 
 function jsonResponse(obj) {
@@ -72,6 +85,220 @@ function validateApiKey(key) {
   const expected = PropertiesService.getScriptProperties().getProperty('API_SECRET');
   if (!expected || expected.trim() === '') return true;
   return String(key || '').trim() === expected.trim();
+}
+
+/* ============================================================================
+ * AUTENTIKASI KHUSUS DASHBOARD ADMIN (TERPISAH DARI ABSENSI PEGAWAI)
+ * ========================================================================== */
+
+function hashAdminPassword_(password, salt) {
+  const raw = String(salt || '') + ':' + String(password || '');
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    const b = (bytes[i] + 256) % 256;
+    out += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return out;
+}
+
+function safeEqualStr_(a, b) {
+  const s1 = String(a || '');
+  const s2 = String(b || '');
+  if (s1.length !== s2.length) return false;
+  let diff = 0;
+  for (let i = 0; i < s1.length; i++) {
+    diff |= (s1.charCodeAt(i) ^ s2.charCodeAt(i));
+  }
+  return diff === 0;
+}
+
+function getAdminAccountInfo_() {
+  const props = PropertiesService.getScriptProperties();
+  const username = String(props.getProperty('ADMIN_USERNAME') || 'admin').trim() || 'admin';
+  const hash = String(props.getProperty('ADMIN_PASSWORD_HASH') || '').trim();
+  const salt = String(props.getProperty('ADMIN_PASSWORD_SALT') || '').trim();
+  const plainFallback = String(props.getProperty('ADMIN_PASSWORD') || '').trim();
+  const configured = Boolean((hash && salt) || plainFallback);
+  return { username, hash, salt, plainFallback, configured };
+}
+
+function verifyAdminCredentials_(username, password) {
+  const acc = getAdminAccountInfo_();
+  if (!acc.configured) return false;
+  const userOk = String(username || '').trim().toLowerCase() === acc.username.toLowerCase();
+  if (!userOk) return false;
+  if (acc.hash && acc.salt) {
+    return safeEqualStr_(hashAdminPassword_(password, acc.salt), acc.hash);
+  }
+  return safeEqualStr_(String(password || ''), acc.plainFallback);
+}
+
+function createAdminSession_(username) {
+  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  const cache = CacheService.getScriptCache();
+  if (cache) {
+    cache.put('adm_sess_' + token, String(username || 'admin'), 21600);
+  }
+  return token;
+}
+
+function getAdminSessionUser_(token) {
+  const t = String(token || '').trim();
+  if (!t || t.length < 16) return '';
+  const cache = CacheService.getScriptCache();
+  if (!cache) return '';
+  return String(cache.get('adm_sess_' + t) || '');
+}
+
+function clearAdminSession_(token) {
+  const t = String(token || '').trim();
+  if (!t) return;
+  const cache = CacheService.getScriptCache();
+  if (cache) cache.remove('adm_sess_' + t);
+}
+
+function isAdminAuthorized_(token, apiKey) {
+  if (getAdminSessionUser_(token)) return true;
+  if (isApiSecretRequired() && validateApiKey(apiKey)) return true;
+  return false;
+}
+
+function isAdminRestAuthorized_(token, apiKey) {
+  if (getAdminSessionUser_(token)) return true;
+  if (isApiSecretRequired()) return validateApiKey(apiKey);
+  return !getAdminAccountInfo_().configured;
+}
+
+function extractAuthPair_(arg) {
+  if (typeof arg === 'string') {
+    return { token: arg, apiKey: arg };
+  }
+  if (arg && typeof arg === 'object') {
+    return {
+      token: String(arg.adminToken || arg.token || '').trim(),
+      apiKey: String(arg.apiKey || '').trim()
+    };
+  }
+  return { token: '', apiKey: '' };
+}
+
+function webGetAdminAuthState() {
+  const acc = getAdminAccountInfo_();
+  return {
+    ok: true,
+    configured: acc.configured,
+    needsSetup: !acc.configured,
+    requiresApiSecretOnSetup: isApiSecretRequired()
+  };
+}
+
+function webSetupAdmin(payload) {
+  const p = payload || {};
+  const acc = getAdminAccountInfo_();
+  if (acc.configured) {
+    return { ok: false, message: 'Akun admin sudah aktif. Silakan masuk menggunakan username & password.' };
+  }
+  if (isApiSecretRequired() && !validateApiKey(p.apiKey || '')) {
+    return { ok: false, message: 'API Secret tidak valid untuk aktivasi admin pertama.' };
+  }
+  const username = String(p.username || '').trim();
+  const password = String(p.password || '');
+  if (username.length < 3) {
+    return { ok: false, message: 'Username minimal 3 karakter.' };
+  }
+  if (password.length < 6) {
+    return { ok: false, message: 'Password minimal 6 karakter.' };
+  }
+  if (p.confirmPassword !== undefined && password !== String(p.confirmPassword)) {
+    return { ok: false, message: 'Konfirmasi password tidak cocok.' };
+  }
+  const salt = Utilities.getUuid();
+  const hash = hashAdminPassword_(password, salt);
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('ADMIN_USERNAME', username);
+  props.setProperty('ADMIN_PASSWORD_SALT', salt);
+  props.setProperty('ADMIN_PASSWORD_HASH', hash);
+  props.deleteProperty('ADMIN_PASSWORD');
+  const token = createAdminSession_(username);
+  return {
+    ok: true,
+    token: token,
+    username: username,
+    message: 'Akun admin berhasil dibuat.'
+  };
+}
+
+function webAdminLogin(payload) {
+  const p = payload || {};
+  const acc = getAdminAccountInfo_();
+  if (!acc.configured) {
+    return { ok: false, needsSetup: true, message: 'Akun admin belum dibuat. Silakan buat akun terlebih dahulu.' };
+  }
+  const cache = CacheService.getScriptCache();
+  const failKey = 'adm_login_fail';
+  const fails = Number((cache && cache.get(failKey)) || 0);
+  if (fails >= 8) {
+    return { ok: false, message: 'Terlalu banyak percobaan gagal. Tunggu 5 menit lalu coba lagi.' };
+  }
+  const username = String(p.username || '').trim();
+  const password = String(p.password || '');
+  if (!username || !password) {
+    return { ok: false, message: 'Username dan password wajib diisi.' };
+  }
+  if (!verifyAdminCredentials_(username, password)) {
+    if (cache) cache.put(failKey, String(fails + 1), 300);
+    return { ok: false, message: 'Username atau password salah.' };
+  }
+  if (cache) cache.remove(failKey);
+  const token = createAdminSession_(acc.username);
+  return {
+    ok: true,
+    token: token,
+    username: acc.username,
+    message: 'Login berhasil.'
+  };
+}
+
+function webAdminLogout(token) {
+  clearAdminSession_(token);
+  return { ok: true, message: 'Berhasil keluar dari Dashboard.' };
+}
+
+function webChangeAdminPassword(payload) {
+  const p = payload || {};
+  const auth = extractAuthPair_(p);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi login berakhir. Silakan masuk kembali.' };
+  }
+  const acc = getAdminAccountInfo_();
+  const oldPass = String(p.oldPassword || '');
+  const newPass = String(p.newPassword || '');
+  const newUser = String(p.newUsername || acc.username).trim();
+  if (acc.configured && !verifyAdminCredentials_(acc.username, oldPass)) {
+    return { ok: false, message: 'Password lama salah.' };
+  }
+  if (newUser.length < 3) {
+    return { ok: false, message: 'Username baru minimal 3 karakter.' };
+  }
+  if (newPass.length < 6) {
+    return { ok: false, message: 'Password baru minimal 6 karakter.' };
+  }
+  const salt = Utilities.getUuid();
+  const hash = hashAdminPassword_(newPass, salt);
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('ADMIN_USERNAME', newUser);
+  props.setProperty('ADMIN_PASSWORD_SALT', salt);
+  props.setProperty('ADMIN_PASSWORD_HASH', hash);
+  props.deleteProperty('ADMIN_PASSWORD');
+  clearAdminSession_(auth.token);
+  const newToken = createAdminSession_(newUser);
+  return {
+    ok: true,
+    token: newToken,
+    username: newUser,
+    message: 'Akun admin berhasil diperbarui.'
+  };
 }
 
 function doGet(e) {
@@ -99,7 +326,7 @@ function doGet(e) {
     }
 
     const action = params.action;
-    const { ss, absensi, pegawai, pengaturan } = getOrCreateSheets();
+    const { ss, absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
 
     if (action === 'ping') {
       return jsonResponse({
@@ -111,6 +338,9 @@ function doGet(e) {
     }
 
     if (action === 'dashboard') {
+      if (!isAdminRestAuthorized_(params.adminToken || '', params.apiKey || '')) {
+        return jsonResponse({ ok: false, requiresAuth: true, message: 'Login admin diperlukan untuk mengakses dashboard.' });
+      }
       const targetDate = params.date || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
       return jsonResponse(buildDashboard(absensi, pegawai, pengaturan, targetDate));
     }
@@ -121,7 +351,16 @@ function doGet(e) {
     }
 
     if (action === 'config') {
-      return jsonResponse({ ok: true, officeConfig: readOfficeConfig(pengaturan) });
+      const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      return jsonResponse({ ok: true, officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, params.nip || '', today, izin) });
+    }
+
+    if (action === 'employees') {
+      return jsonResponse({ ok: true, employees: listEmployees_(pegawai, readOfficeConfig(pengaturan)) });
+    }
+
+    if (action === 'leaves') {
+      return jsonResponse({ ok: true, leaves: listLeaves_(izin) });
     }
 
     return jsonResponse({ ok: false, message: 'Action GET tidak dikenal: ' + action });
@@ -140,7 +379,7 @@ function doPost(e) {
     }
 
     const action = body.action || 'checkin';
-    const { absensi, pegawai, pengaturan } = getOrCreateSheets();
+    const { absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
 
     if (action === 'checkin' || action === 'checkout') {
       const id = body.id || Utilities.getUuid();
@@ -150,7 +389,13 @@ function doPost(e) {
       const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
       const tipe = (action === 'checkout') ? 'PULANG' : 'MASUK';
 
-      const config = readOfficeConfig(pengaturan);
+      const config = resolveEmployeeConfig_(pegawai, pengaturan, body.nip || '', dateStr, izin);
+      if (config.isOnLeave) {
+        return jsonResponse({
+          ok: false,
+          message: 'Presensi tidak diperlukan. Anda sedang dalam status Cuti (' + config.assignmentStart + ' s/d ' + config.assignmentEnd + ').'
+        });
+      }
       const geo = checkGeofence_(body.latitude, body.longitude, config);
       if (!geo.ok) {
         return jsonResponse({ ok: false, message: geo.message, distanceMeters: geo.distance, insideRadius: false });
@@ -161,8 +406,14 @@ function doPost(e) {
         selfieUrl = saveSelfieToDrive(body.selfieBase64, body.nip || 'PEG', dateStr, tipe);
       }
 
-      const radiusStatus = 'DALAM_RADIUS';
-      const attendanceStatus = body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes);
+      const isDL = Boolean(config.allowAnyLocation);
+      const radiusStatus = isDL ? 'DINAS_LUAR' : 'DALAM_RADIUS';
+      const attendanceStatus = isDL
+        ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR')
+        : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes));
+      const finalNote = isDL
+        ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]'))
+        : (body.note || '');
 
       absensi.appendRow([
         id,
@@ -179,7 +430,7 @@ function doPost(e) {
         radiusStatus,
         attendanceStatus,
         selfieUrl,
-        body.note || '',
+        finalNote,
         now.toISOString()
       ]);
 
@@ -187,7 +438,7 @@ function doPost(e) {
 
       return jsonResponse({
         ok: true,
-        message: 'Presensi pegawai berhasil dicatat ke Google Sheets',
+        message: isDL ? 'Presensi Dinas Luar berhasil dicatat ke Google Sheets' : 'Presensi pegawai berhasil dicatat ke Google Sheets',
         record: {
           id: id,
           date: dateStr,
@@ -203,19 +454,66 @@ function doPost(e) {
           insideRadius: true,
           attendanceStatus: attendanceStatus,
           selfieUrl: selfieUrl,
-          note: body.note || '',
+          note: finalNote,
           createdAtIso: now.toISOString()
         }
       });
     }
 
     if (action === 'save_config') {
+      if (!isAdminRestAuthorized_(body.adminToken || '', body.apiKey || '')) {
+        return jsonResponse({ ok: false, requiresAuth: true, message: 'Login admin diperlukan.' });
+      }
       saveOfficeConfig(pengaturan, body);
       return jsonResponse({
         ok: true,
         message: 'Pengaturan waktu & lokasi absensi tersimpan di Sheets.',
         officeConfig: readOfficeConfig(pengaturan)
       });
+    }
+
+    if (action === 'save_employee') {
+      if (!isAdminRestAuthorized_(body.adminToken || '', body.apiKey || '')) {
+        return jsonResponse({ ok: false, requiresAuth: true, message: 'Login admin diperlukan.' });
+      }
+      const saved = upsertEmployee_(pegawai, body);
+      if (!saved.ok) return jsonResponse(saved);
+      return jsonResponse({
+        ok: true,
+        message: saved.message,
+        employees: listEmployees_(pegawai, readOfficeConfig(pengaturan))
+      });
+    }
+
+    if (action === 'delete_employee') {
+      if (!isAdminRestAuthorized_(body.adminToken || '', body.apiKey || '')) {
+        return jsonResponse({ ok: false, requiresAuth: true, message: 'Login admin diperlukan.' });
+      }
+      const del = deleteEmployee_(pegawai, body.nip || '');
+      if (!del.ok) return jsonResponse(del);
+      return jsonResponse({
+        ok: true,
+        message: del.message,
+        employees: listEmployees_(pegawai, readOfficeConfig(pengaturan))
+      });
+    }
+
+    if (action === 'save_leave') {
+      if (!isAdminRestAuthorized_(body.adminToken || '', body.apiKey || '')) {
+        return jsonResponse({ ok: false, requiresAuth: true, message: 'Login admin diperlukan.' });
+      }
+      const sv = upsertLeave_(izin, body);
+      if (!sv.ok) return jsonResponse(sv);
+      return jsonResponse({ ok: true, message: sv.message, leaves: listLeaves_(izin) });
+    }
+
+    if (action === 'delete_leave') {
+      if (!isAdminRestAuthorized_(body.adminToken || '', body.apiKey || '')) {
+        return jsonResponse({ ok: false, requiresAuth: true, message: 'Login admin diperlukan.' });
+      }
+      const dl = deleteLeave_(izin, body.id || '');
+      if (!dl.ok) return jsonResponse(dl);
+      return jsonResponse({ ok: true, message: dl.message, leaves: listLeaves_(izin) });
     }
 
     return jsonResponse({ ok: false, message: 'Action POST tidak dikenal: ' + action });
@@ -228,32 +526,46 @@ function doPost(e) {
  * SERVER FUNCTIONS UNTUK HALAMAN WEB ADMIN (google.script.run)
  * ========================================================================== */
 
-function webGetInitialData(apiKey) {
-  if (!validateApiKey(apiKey)) {
-    return { ok: false, requiresAuth: true, message: 'API Secret tidak valid.' };
+function webGetInitialData(authArg) {
+  const auth = extractAuthPair_(authArg);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    const acc = getAdminAccountInfo_();
+    return {
+      ok: false,
+      requiresAuth: true,
+      needsSetup: !acc.configured,
+      message: 'Silakan masuk ke Dashboard Admin terlebih dahulu.'
+    };
   }
-  const { ss, absensi, pegawai, pengaturan } = getOrCreateSheets();
+  const { ss, absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
   const tz = Session.getScriptTimeZone();
   const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   const config = readOfficeConfig(pengaturan);
   const report = buildReportRange(absensi, today, today, 'ALL', 'ALL', '');
   const divisions = collectDivisions(absensi, pegawai);
+  const employees = listEmployees_(pegawai, config);
+  const leaves = listLeaves_(izin);
+  const sessUser = getAdminSessionUser_(auth.token) || getAdminAccountInfo_().username;
 
   return {
     ok: true,
-    requiresAuth: isApiSecretRequired(),
+    requiresAuth: false,
+    adminUsername: sessUser,
     spreadsheetName: ss.getName(),
     today: today,
     config: config,
     summary: report.summary,
     records: report.records,
-    divisions: divisions
+    divisions: divisions,
+    employees: employees,
+    leaves: leaves
   };
 }
 
 function webSaveSettings(payload) {
-  if (!validateApiKey(payload && payload.apiKey)) {
-    return { ok: false, message: 'API Secret tidak valid.' };
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
   }
   const { pengaturan } = getOrCreateSheets();
   saveOfficeConfig(pengaturan, payload || {});
@@ -265,8 +577,9 @@ function webSaveSettings(payload) {
 }
 
 function webGetReport(params) {
-  if (!validateApiKey(params && params.apiKey)) {
-    return { ok: false, message: 'API Secret tidak valid.' };
+  const auth = extractAuthPair_(params);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
   }
   const { absensi } = getOrCreateSheets();
   const tz = Session.getScriptTimeZone();
@@ -287,16 +600,90 @@ function webGetReport(params) {
   };
 }
 
-function webGetPegawaiConfig(apiKey) {
+function webGetEmployees(authArg) {
+  const auth = extractAuthPair_(authArg);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { pegawai, pengaturan } = getOrCreateSheets();
+  return {
+    ok: true,
+    employees: listEmployees_(pegawai, readOfficeConfig(pengaturan))
+  };
+}
+
+function webSaveEmployee(payload) {
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { pegawai, pengaturan } = getOrCreateSheets();
+  const res = upsertEmployee_(pegawai, payload || {});
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    message: res.message,
+    employees: listEmployees_(pegawai, readOfficeConfig(pengaturan))
+  };
+}
+
+function webDeleteEmployee(payload) {
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { pegawai, pengaturan } = getOrCreateSheets();
+  const res = deleteEmployee_(pegawai, payload && payload.nip ? payload.nip : '');
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    message: res.message,
+    employees: listEmployees_(pegawai, readOfficeConfig(pengaturan))
+  };
+}
+
+function webGetLeaves(authArg) {
+  const auth = extractAuthPair_(authArg);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { izin } = getOrCreateSheets();
+  return { ok: true, leaves: listLeaves_(izin) };
+}
+
+function webSaveLeave(payload) {
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { izin } = getOrCreateSheets();
+  const res = upsertLeave_(izin, payload || {});
+  if (!res.ok) return res;
+  return { ok: true, message: res.message, leaves: listLeaves_(izin) };
+}
+
+function webDeleteLeave(payload) {
+  const auth = extractAuthPair_(payload);
+  if (!isAdminAuthorized_(auth.token, auth.apiKey)) {
+    return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  const { izin } = getOrCreateSheets();
+  const res = deleteLeave_(izin, payload && payload.id ? payload.id : '');
+  if (!res.ok) return res;
+  return { ok: true, message: res.message, leaves: listLeaves_(izin) };
+}
+
+function webGetPegawaiConfig(apiKey, nip) {
   if (!validateApiKey(apiKey)) {
     return { ok: false, requiresAuth: true, message: 'API Secret tidak valid.' };
   }
-  const { ss, pengaturan } = getOrCreateSheets();
+  const { ss, pegawai, pengaturan, izin } = getOrCreateSheets();
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   return {
     ok: true,
     requiresAuth: isApiSecretRequired(),
     spreadsheetName: ss.getName(),
-    officeConfig: readOfficeConfig(pengaturan)
+    officeConfig: resolveEmployeeConfig_(pegawai, pengaturan, nip || '', today, izin)
   };
 }
 
@@ -313,7 +700,7 @@ function webSubmitAttendance(body) {
     if (!validateApiKey(body && body.apiKey)) {
       return { ok: false, message: 'API Secret tidak valid.' };
     }
-    const { absensi, pegawai, pengaturan } = getOrCreateSheets();
+    const { absensi, pegawai, pengaturan, izin } = getOrCreateSheets();
     const id = body.id || Utilities.getUuid();
     const tz = Session.getScriptTimeZone();
     const now = new Date();
@@ -321,7 +708,13 @@ function webSubmitAttendance(body) {
     const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
     const tipe = (body.type === 'PULANG') ? 'PULANG' : 'MASUK';
 
-    const config = readOfficeConfig(pengaturan);
+    const config = resolveEmployeeConfig_(pegawai, pengaturan, body.nip || '', dateStr, izin);
+    if (config.isOnLeave) {
+      return {
+        ok: false,
+        message: 'Presensi tidak diperlukan. Anda sedang dalam status Cuti (' + config.assignmentStart + ' s/d ' + config.assignmentEnd + ').'
+      };
+    }
     const geo = checkGeofence_(body.latitude, body.longitude, config);
     if (!geo.ok) {
       return { ok: false, message: geo.message, distanceMeters: geo.distance, insideRadius: false };
@@ -332,26 +725,32 @@ function webSubmitAttendance(body) {
       selfieUrl = saveSelfieToDrive(body.selfieBase64, body.nip || 'PEG', dateStr, tipe);
     }
 
-    const radiusStatus = 'DALAM_RADIUS';
-    const attendanceStatus = body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes);
+    const isDL = Boolean(config.allowAnyLocation);
+    const radiusStatus = isDL ? 'DINAS_LUAR' : 'DALAM_RADIUS';
+    const attendanceStatus = isDL
+      ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR')
+      : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes));
+    const finalNote = isDL
+      ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]'))
+      : (body.note || '');
 
     absensi.appendRow([
       id, dateStr, body.nip || '-', body.nama || 'Pegawai',
       body.jabatan || '-', body.divisi || '-', tipe, timeStr,
       geo.lat, geo.lng, geo.distance, radiusStatus, attendanceStatus,
-      selfieUrl, body.note || '', now.toISOString()
+      selfieUrl, finalNote, now.toISOString()
     ]);
     ensurePegawaiRegistered(pegawai, body, config);
 
     return {
       ok: true,
-      message: 'Presensi pegawai berhasil dicatat ke Google Sheets',
+      message: isDL ? 'Presensi Dinas Luar berhasil dicatat ke Google Sheets' : 'Presensi pegawai berhasil dicatat ke Google Sheets',
       record: {
         id: id, date: dateStr, nip: body.nip || '-', nama: body.nama || 'Pegawai',
         jabatan: body.jabatan || '-', divisi: body.divisi || '-', type: tipe, time: timeStr,
         latitude: geo.lat, longitude: geo.lng,
         distanceMeters: geo.distance, insideRadius: true,
-        attendanceStatus: attendanceStatus, selfieUrl: selfieUrl, note: body.note || '',
+        attendanceStatus: attendanceStatus, selfieUrl: selfieUrl, note: finalNote,
         createdAtIso: now.toISOString()
       }
     };
@@ -381,21 +780,322 @@ function saveSelfieToDrive(base64Data, nip, dateStr, tipe) {
   }
 }
 
+function ensurePegawaiHeaders_(pegawaiSheet) {
+  const expected = [
+    'nip', 'nama', 'jabatan', 'divisi', 'shift_mulai', 'shift_selesai', 'aktif',
+    'lokasi_nama', 'latitude', 'longitude', 'radius_meters', 'toleransi_menit', 'hari_kerja'
+  ];
+  const lastCol = Math.max(1, pegawaiSheet.getLastColumn());
+  if (lastCol < expected.length) {
+    const existing = pegawaiSheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    for (let i = 0; i < expected.length; i++) {
+      if (!existing[i] || String(existing[i]).trim() === '') {
+        pegawaiSheet.getRange(1, i + 1).setValue(expected[i]);
+      }
+    }
+  }
+}
+
+function parseCoord_(val) {
+  const s = String(val === undefined || val === null ? '' : val).trim().replace(',', '.');
+  if (!s) return NaN;
+  const n = Number(s);
+  return isFinite(n) ? n : NaN;
+}
+
+function listEmployees_(pegawaiSheet, globalCfg) {
+  ensurePegawaiHeaders_(pegawaiSheet);
+  const rows = pegawaiSheet.getDataRange().getDisplayValues();
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const nip = String(r[0] || '').trim();
+    if (!nip) continue;
+    const rawStart = String(r[4] || '').trim();
+    const rawEnd = String(r[5] || '').trim();
+    const shiftStart = rawStart ? normalizeHhmm_(rawStart, '') : '';
+    const shiftEnd = rawEnd ? normalizeHhmm_(rawEnd, '') : '';
+    const aktif = String(r[6] || 'YA').trim().toUpperCase() !== 'TIDAK';
+    const locName = String(r[7] || '').trim();
+    const lat = parseCoord_(r[8]);
+    const lng = parseCoord_(r[9]);
+    const radRaw = String(r[10] || '').trim();
+    const rad = radRaw ? Number(radRaw) : 0;
+    const tolRaw = String(r[11] || '').trim();
+    const tol = tolRaw !== '' ? Number(tolRaw) : null;
+    const workDays = String(r[12] || '').trim();
+    const hasCustomLoc = isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0);
+    const hasCustomShift = Boolean(shiftStart || shiftEnd || tol !== null || workDays);
+    out.push({
+      nip: nip,
+      nama: String(r[1] || 'Pegawai').trim(),
+      jabatan: String(r[2] || '-').trim(),
+      divisi: String(r[3] || '-').trim(),
+      shiftStart: shiftStart,
+      shiftEnd: shiftEnd,
+      aktif: aktif,
+      officeName: locName,
+      latitude: hasCustomLoc ? lat : null,
+      longitude: hasCustomLoc ? lng : null,
+      radiusMeters: (isFinite(rad) && rad >= 10) ? Math.round(rad) : null,
+      lateToleranceMinutes: (tol !== null && isFinite(tol) && tol >= 0) ? Math.round(tol) : null,
+      workDays: workDays,
+      hasCustomLocation: hasCustomLoc,
+      hasCustomShift: hasCustomShift,
+      effectiveOfficeName: locName || globalCfg.officeName,
+      effectiveRadius: (isFinite(rad) && rad >= 10) ? Math.round(rad) : globalCfg.radiusMeters,
+      effectiveShiftStart: shiftStart || globalCfg.workStart,
+      effectiveShiftEnd: shiftEnd || globalCfg.workEnd
+    });
+  }
+  out.sort(function (a, b) { return a.nama.localeCompare(b.nama); });
+  return out;
+}
+
+function listLeaves_(izinSheet) {
+  if (!izinSheet) return [];
+  const rows = izinSheet.getDataRange().getDisplayValues();
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const id = String(r[0] || '').trim();
+    const nip = String(r[1] || '').trim();
+    if (!id || !nip) continue;
+    out.push({
+      id: id,
+      nip: nip,
+      nama: String(r[2] || 'Pegawai').trim(),
+      jenis: String(r[3] || 'DINAS_LUAR').trim().toUpperCase(),
+      mulai: String(r[4] || '').trim(),
+      selesai: String(r[5] || '').trim(),
+      keterangan: String(r[6] || '').trim(),
+      status: String(r[7] || 'AKTIF').trim().toUpperCase(),
+      createdAtIso: String(r[8] || '').trim()
+    });
+  }
+  out.sort(function (a, b) { return String(b.mulai).localeCompare(String(a.mulai)); });
+  return out;
+}
+
+function getActiveLeaveForDate_(izinSheet, nip, dateStr) {
+  if (!izinSheet || !nip) return null;
+  const cleanNip = String(nip).trim();
+  const d = String(dateStr || '').trim();
+  const list = listLeaves_(izinSheet);
+  let matched = null;
+  for (let i = 0; i < list.length; i++) {
+    const l = list[i];
+    if (l.status !== 'AKTIF') continue;
+    if (l.nip !== cleanNip) continue;
+    if (l.mulai && l.selesai && d >= l.mulai && d <= l.selesai) {
+      if (l.jenis === 'DINAS_LUAR') return l;
+      matched = l;
+    }
+  }
+  return matched;
+}
+
+function upsertLeave_(izinSheet, body) {
+  const nip = String(body.nip || '').trim();
+  const nama = String(body.nama || 'Pegawai').trim();
+  const jenis = String(body.jenis || 'DINAS_LUAR').trim().toUpperCase();
+  const mulai = String(body.mulai || '').trim();
+  const selesai = String(body.selesai || '').trim();
+  const keterangan = String(body.keterangan || '').trim();
+  const status = String(body.status || 'AKTIF').trim().toUpperCase() === 'BATAL' ? 'BATAL' : 'AKTIF';
+  if (!nip) return { ok: false, message: 'NIP pegawai wajib diisi.' };
+  if (jenis !== 'CUTI' && jenis !== 'DINAS_LUAR') return { ok: false, message: 'Jenis harus CUTI atau DINAS_LUAR.' };
+  if (!mulai || !selesai) return { ok: false, message: 'Tanggal mulai dan selesai wajib diisi.' };
+  if (selesai < mulai) return { ok: false, message: 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.' };
+
+  const rows = izinSheet.getDataRange().getDisplayValues();
+  const editId = String(body.id || '').trim();
+  const id = editId || Utilities.getUuid();
+  let targetRow = -1;
+  if (editId) {
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === editId) {
+        targetRow = i + 1;
+        break;
+      }
+    }
+  }
+  const isNew = targetRow === -1;
+  if (isNew) targetRow = izinSheet.getLastRow() + 1;
+  const createdAt = isNew ? new Date().toISOString() : String(rows[targetRow - 1][8] || new Date().toISOString());
+  izinSheet.getRange(targetRow, 2).setNumberFormat('@');
+  izinSheet.getRange(targetRow, 5, 1, 2).setNumberFormat('@');
+  izinSheet.getRange(targetRow, 1, 1, 9).setValues([[id, nip, nama, jenis, mulai, selesai, keterangan, status, createdAt]]);
+  return {
+    ok: true,
+    message: (jenis === 'DINAS_LUAR' ? 'Dinas Luar' : 'Cuti') + ' untuk ' + nama + ' berhasil disimpan.'
+  };
+}
+
+function deleteLeave_(izinSheet, id) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return { ok: false, message: 'ID tidak valid.' };
+  const rows = izinSheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === cleanId) {
+      izinSheet.deleteRow(i + 1);
+      return { ok: true, message: 'Pengaturan cuti/dinas luar berhasil dihapus.' };
+    }
+  }
+  return { ok: false, message: 'Data tidak ditemukan.' };
+}
+
+function resolveEmployeeConfig_(pegawaiSheet, pengaturanSheet, nip, dateStr, izinSheet) {
+  const base = readOfficeConfig(pengaturanSheet);
+  const cleanNip = String(nip || '').trim();
+  let result = Object.assign({}, base, {
+    isCustomLocation: false,
+    isCustomShift: false,
+    employeeFound: false,
+    employeeNip: cleanNip,
+    employeeNama: '',
+    employeeJabatan: '',
+    employeeDivisi: '',
+    assignmentType: 'NORMAL',
+    assignmentNote: '',
+    assignmentStart: '',
+    assignmentEnd: '',
+    allowAnyLocation: false,
+    isOnLeave: false
+  });
+  if (cleanNip) {
+    const emps = listEmployees_(pegawaiSheet, base);
+    for (let i = 0; i < emps.length; i++) {
+      const e = emps[i];
+      if (String(e.nip).trim() === cleanNip) {
+        result.employeeFound = true;
+        result.employeeNip = String(e.nip).trim();
+        result.employeeNama = String(e.nama || '').trim();
+        result.employeeJabatan = String(e.jabatan || '').trim();
+        result.employeeDivisi = String(e.divisi || '').trim();
+        result.officeName = e.hasCustomLocation ? (e.officeName || ('Pos ' + e.nama)) : (e.officeName || base.officeName);
+        result.latitude = e.hasCustomLocation ? e.latitude : base.latitude;
+        result.longitude = e.hasCustomLocation ? e.longitude : base.longitude;
+        result.radiusMeters = e.radiusMeters ? e.radiusMeters : base.radiusMeters;
+        result.workStart = e.shiftStart ? e.shiftStart : base.workStart;
+        result.workEnd = e.shiftEnd ? e.shiftEnd : base.workEnd;
+        result.lateToleranceMinutes = (e.lateToleranceMinutes !== null) ? e.lateToleranceMinutes : base.lateToleranceMinutes;
+        result.workDays = e.workDays ? e.workDays : base.workDays;
+        result.isCustomLocation = e.hasCustomLocation;
+        result.isCustomShift = e.hasCustomShift;
+        break;
+      }
+    }
+    const targetDate = dateStr || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    const leave = getActiveLeaveForDate_(izinSheet, cleanNip, targetDate);
+    if (leave) {
+      result.assignmentType = leave.jenis;
+      result.assignmentNote = leave.keterangan || '';
+      result.assignmentStart = leave.mulai || '';
+      result.assignmentEnd = leave.selesai || '';
+      result.allowAnyLocation = (leave.jenis === 'DINAS_LUAR');
+      result.isOnLeave = (leave.jenis === 'CUTI');
+    }
+  }
+  return result;
+}
+
+function upsertEmployee_(pegawaiSheet, body) {
+  ensurePegawaiHeaders_(pegawaiSheet);
+  const nip = String(body.nip || '').trim();
+  const nama = String(body.nama || '').trim();
+  if (!nip) return { ok: false, message: 'NIP pegawai wajib diisi.' };
+  if (!nama) return { ok: false, message: 'Nama pegawai wajib diisi.' };
+  const jabatan = String(body.jabatan || 'Polisi Pamong Praja').trim();
+  const divisi = String(body.divisi || 'Satpol PP Prov. Sulteng').trim();
+  const shiftStart = body.shiftStart ? normalizeHhmm_(body.shiftStart, '') : '';
+  const shiftEnd = body.shiftEnd ? normalizeHhmm_(body.shiftEnd, '') : '';
+  const aktif = (body.aktif === false || String(body.aktif || 'YA').toUpperCase() === 'TIDAK') ? 'TIDAK' : 'YA';
+  const officeName = String(body.officeName || '').trim();
+  const rawLat = String(body.latitude === undefined || body.latitude === null ? '' : body.latitude).trim();
+  const rawLng = String(body.longitude === undefined || body.longitude === null ? '' : body.longitude).trim();
+  const latNum = parseCoord_(rawLat);
+  const lngNum = parseCoord_(rawLng);
+  if ((rawLat !== '' || rawLng !== '') && (!isFinite(latNum) || !isFinite(lngNum) || (latNum === 0 && lngNum === 0))) {
+    return { ok: false, message: 'Koordinat latitude/longitude tidak valid. Kosongkan keduanya jika ingin ikut lokasi kantor utama.' };
+  }
+  const rawRad = String(body.radiusMeters === undefined || body.radiusMeters === null ? '' : body.radiusMeters).trim();
+  const radVal = rawRad !== '' ? Math.max(10, Math.min(5000, Math.round(Number(rawRad) || 100))) : '';
+  const rawTol = String(body.lateToleranceMinutes === undefined || body.lateToleranceMinutes === null ? '' : body.lateToleranceMinutes).trim();
+  const tolVal = rawTol !== '' ? Math.max(0, Math.min(180, Math.round(Number(rawTol) || 0))) : '';
+  const workDays = String(body.workDays || '').trim();
+
+  const rowVals = [
+    nip, nama, jabatan, divisi, shiftStart, shiftEnd, aktif,
+    officeName,
+    (rawLat !== '' && rawLng !== '') ? latNum : '',
+    (rawLat !== '' && rawLng !== '') ? lngNum : '',
+    radVal, tolVal, workDays
+  ];
+
+  const rows = pegawaiSheet.getDataRange().getDisplayValues();
+  const matchNip = String(body.originalNip || nip).trim();
+  let targetRow = -1;
+  for (let i = 1; i < rows.length; i++) {
+    const rNip = String(rows[i][0] || '').trim();
+    if (rNip === matchNip || rNip === nip) {
+      targetRow = i + 1;
+      break;
+    }
+  }
+  const isNew = targetRow === -1;
+  if (isNew) {
+    targetRow = pegawaiSheet.getLastRow() + 1;
+  }
+  pegawaiSheet.getRange(targetRow, 1).setNumberFormat('@');
+  pegawaiSheet.getRange(targetRow, 5, 1, 2).setNumberFormat('@');
+  pegawaiSheet.getRange(targetRow, 1, 1, rowVals.length).setValues([rowVals]);
+  return {
+    ok: true,
+    message: isNew
+      ? ('Pegawai "' + nama + '" berhasil ditambahkan.')
+      : ('Data pegawai "' + nama + '" berhasil diperbarui.')
+  };
+}
+
+function deleteEmployee_(pegawaiSheet, nip) {
+  const cleanNip = String(nip || '').trim();
+  if (!cleanNip) return { ok: false, message: 'NIP tidak valid.' };
+  const rows = pegawaiSheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === cleanNip) {
+      pegawaiSheet.deleteRow(i + 1);
+      return { ok: true, message: 'Data pegawai NIP ' + cleanNip + ' berhasil dihapus.' };
+    }
+  }
+  return { ok: false, message: 'Pegawai dengan NIP ' + cleanNip + ' tidak ditemukan.' };
+}
+
 function ensurePegawaiRegistered(pegawaiSheet, body, config) {
   if (!body.nip) return;
-  const rows = pegawaiSheet.getDataRange().getValues();
+  ensurePegawaiHeaders_(pegawaiSheet);
+  const rows = pegawaiSheet.getDataRange().getDisplayValues();
   for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]) === String(body.nip)) return;
+    if (String(rows[i][0] || '').trim() === String(body.nip).trim()) return;
   }
-  pegawaiSheet.appendRow([
-    body.nip,
+  const nr = pegawaiSheet.getLastRow() + 1;
+  pegawaiSheet.getRange(nr, 1).setNumberFormat('@');
+  pegawaiSheet.getRange(nr, 5, 1, 2).setNumberFormat('@');
+  pegawaiSheet.getRange(nr, 1, 1, 13).setValues([[
+    String(body.nip).trim(),
     body.nama || 'Pegawai',
     body.jabatan || 'Polisi Pamong Praja',
     body.divisi || 'Satpol PP Prov. Sulteng',
-    (config && config.workStart) ? config.workStart : '08:00',
-    (config && config.workEnd) ? config.workEnd : '16:00',
-    'YA'
-  ]);
+    '',
+    '',
+    'YA',
+    '',
+    '',
+    '',
+    '',
+    '',
+    ''
+  ]]);
 }
 
 function checkGeofence_(lat, lng, cfg) {
@@ -408,17 +1108,21 @@ function checkGeofence_(lat, lng, cfg) {
   const dL = (oLa - la) * r, dN = (oLo - lo) * r;
   const x = Math.sin(dL / 2) * Math.sin(dL / 2) + Math.cos(la * r) * Math.cos(oLa * r) * Math.sin(dN / 2) * Math.sin(dN / 2);
   const dist = Math.round(R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)) * 10) / 10;
+  if (cfg && cfg.allowAnyLocation) {
+    return { ok: true, lat: la, lng: lo, distance: dist, message: '', dinasLuar: true };
+  }
   const maxR = Math.max(10, Number(cfg.radiusMeters || 100));
   if (dist > maxR) {
-    return { ok: false, lat: la, lng: lo, distance: dist, message: 'Presensi ditolak! Di luar lokasi dashboard (' + Math.round(dist) + 'm, maks ' + maxR + 'm).' };
+    const locLabel = cfg.officeName ? (' "' + cfg.officeName + '"') : '';
+    return { ok: false, lat: la, lng: lo, distance: dist, message: 'Presensi ditolak! Di luar lokasi tugas' + locLabel + ' (' + Math.round(dist) + 'm, maks ' + maxR + 'm).' };
   }
   return { ok: true, lat: la, lng: lo, distance: dist, message: '' };
 }
 
 function computeStatus(tipe, timeStr, workStart, lateToleranceMinutes) {
   if (tipe === 'PULANG') return 'PULANG';
-  const hhmm = (timeStr || '00:00').substring(0, 5);
-  const startParts = String(workStart || '08:00').split(':');
+  const hhmm = normalizeHhmm_(timeStr, '00:00');
+  const startParts = normalizeHhmm_(workStart, '08:00').split(':');
   const timeParts = hhmm.split(':');
   const startMins = (Number(startParts[0] || 8) * 60) + Number(startParts[1] || 0) + Number(lateToleranceMinutes || 0);
   const checkMins = (Number(timeParts[0] || 0) * 60) + Number(timeParts[1] || 0);
@@ -426,18 +1130,18 @@ function computeStatus(tipe, timeStr, workStart, lateToleranceMinutes) {
 }
 
 function readOfficeConfig(pengaturanSheet) {
-  const rows = pengaturanSheet.getDataRange().getValues();
+  const rows = pengaturanSheet.getDataRange().getDisplayValues();
   const map = {};
   for (let i = 1; i < rows.length; i++) {
-    map[String(rows[i][0])] = String(rows[i][1]);
+    map[String(rows[i][0]).trim()] = String(rows[i][1] || '').trim();
   }
   return {
     officeName: map['office_name'] || DEFAULT_OFFICE_NAME,
     latitude: Number(map['office_lat'] || -0.897553),
     longitude: Number(map['office_lng'] || 119.878073),
     radiusMeters: Number(map['radius_meters'] || 100),
-    workStart: map['work_start'] || '08:00',
-    workEnd: map['work_end'] || '16:00',
+    workStart: normalizeHhmm_(map['work_start'], '08:00'),
+    workEnd: normalizeHhmm_(map['work_end'], '16:00'),
     lateToleranceMinutes: Number(map['late_tolerance_minutes'] || 15),
     workDays: map['work_days'] || 'Senin - Jumat'
   };
@@ -449,24 +1153,31 @@ function saveOfficeConfig(pengaturanSheet, body) {
     office_lat: body.latitude,
     office_lng: body.longitude,
     radius_meters: body.radiusMeters,
-    work_start: body.workStart,
-    work_end: body.workEnd,
+    work_start: body.workStart ? normalizeHhmm_(body.workStart, '08:00') : '',
+    work_end: body.workEnd ? normalizeHhmm_(body.workEnd, '16:00') : '',
     late_tolerance_minutes: body.lateToleranceMinutes,
     work_days: body.workDays
   };
   const data = pengaturanSheet.getDataRange().getValues();
   Object.keys(updates).forEach(function (k) {
     if (updates[k] === undefined || updates[k] === null || updates[k] === '') return;
+    const isTextTime = (k === 'work_start' || k === 'work_end');
     let found = false;
     for (let i = 1; i < data.length; i++) {
-      if (String(data[i][0]) === k) {
-        pengaturanSheet.getRange(i + 1, 2).setValue(updates[k]);
+      if (String(data[i][0]).trim() === k) {
+        const cell = pengaturanSheet.getRange(i + 1, 2);
+        if (isTextTime) cell.setNumberFormat('@');
+        cell.setValue(updates[k]);
         found = true;
         break;
       }
     }
     if (!found) {
-      pengaturanSheet.appendRow([k, updates[k]]);
+      const nr = pengaturanSheet.getLastRow() + 1;
+      pengaturanSheet.getRange(nr, 1).setValue(k);
+      const cell = pengaturanSheet.getRange(nr, 2);
+      if (isTextTime) cell.setNumberFormat('@');
+      cell.setValue(updates[k]);
     }
   });
 }
@@ -503,7 +1214,8 @@ function buildReportRange(absensiSheet, startDate, endDate, statusFilter, divisi
     if (startDate && rowDate < startDate) continue;
     if (endDate && rowDate > endDate) continue;
 
-    const inside = String(r[11]) === 'DALAM_RADIUS';
+    const radStr = String(r[11] || '');
+    const inside = radStr === 'DALAM_RADIUS' || radStr === 'DINAS_LUAR';
     const status = String(r[12] || '');
     const divisi = String(r[5] || '');
     const nama = String(r[3] || '');
@@ -513,6 +1225,7 @@ function buildReportRange(absensiSheet, startDate, endDate, statusFilter, divisi
     if (q && nama.toLowerCase().indexOf(q) === -1 && nip.toLowerCase().indexOf(q) === -1) continue;
     if (statusFilter === 'TEPAT_WAKTU' && status !== 'TEPAT_WAKTU') continue;
     if (statusFilter === 'TERLAMBAT' && status !== 'TERLAMBAT') continue;
+    if (statusFilter === 'DINAS_LUAR' && status !== 'DINAS_LUAR' && radStr !== 'DINAS_LUAR') continue;
     if (statusFilter === 'PULANG' && String(r[6]) !== 'PULANG') continue;
     if (statusFilter === 'LUAR_RADIUS' && inside) continue;
 
@@ -587,7 +1300,7 @@ function buildDashboard(absensiSheet, pegawaiSheet, pengaturanSheet, targetDate)
     const rowDate = formatDateCell(r[1]);
     if (rowDate !== targetDate) continue;
 
-    const inside = String(r[11]) === 'DALAM_RADIUS';
+    const inside = String(r[11]) === 'DALAM_RADIUS' || String(r[11]) === 'DINAS_LUAR';
     const rec = {
       id: String(r[0]),
       date: rowDate,
@@ -687,7 +1400,7 @@ function buildEmployeeHistory(absensiSheet, nip) {
       latitude: Number(r[8] || 0),
       longitude: Number(r[9] || 0),
       distanceMeters: Number(r[10] || 0),
-      insideRadius: String(r[11]) === 'DALAM_RADIUS',
+      insideRadius: String(r[11]) === 'DALAM_RADIUS' || String(r[11]) === 'DINAS_LUAR',
       attendanceStatus: String(r[12]),
       selfieUrl: String(r[13] || ''),
       note: String(r[14] || ''),
@@ -705,11 +1418,22 @@ function formatDateCell(val) {
   return String(val || '');
 }
 
+function normalizeHhmm_(val, fallback) {
+  if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), 'HH:mm');
+  const m = String(val || '').match(/\b(\d{1,2})[:.](\d{2})(?::\d{2})?\b/);
+  if (!m) return fallback || '08:00';
+  const h = Number(m[1]), mn = Number(m[2]);
+  if (h < 0 || h > 23 || mn < 0 || mn > 59) return fallback || '08:00';
+  return String(h).padStart(2, '0') + ':' + String(mn).padStart(2, '0');
+}
+
 function formatTimeCell(val) {
   if (val instanceof Date) {
     return Utilities.formatDate(val, Session.getScriptTimeZone(), 'HH:mm:ss');
   }
-  return String(val || '');
+  const s = String(val || '');
+  const m = s.match(/\b(\d{1,2}:\d{2}(?::\d{2})?)\b/);
+  return m ? m[1] : s;
 }
 
 /* ============================================================================
@@ -717,80 +1441,397 @@ function formatTimeCell(val) {
  * ========================================================================== */
 
 function buildAdminHtml_() {
-  const needsAuth = isApiSecretRequired();
+  const acc = getAdminAccountInfo_();
+  const needsSetup = !acc.configured;
+  const reqApiSecret = isApiSecretRequired();
   return [
     '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<title>B-INTEG • Portal Admin Satpol PP Prov. Sulteng</title>',
-    '<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">',
+    '<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">',
     '<style>',
-    ':root{--navy:#0F315C;--navy-dark:#081D38;--gold:#EAB308;--emerald:#10B981;--amber:#F59E0B;--red:#DC2626;--bg:#F3F6FA;--card:#FFFFFF;--text:#0F172A;--muted:#64748B;--border:#E2E8F0;}',
-    '*{box-sizing:border-box;margin:0;padding:0}body{font-family:"Plus Jakarta Sans",sans-serif;background:var(--bg);color:var(--text);line-height:1.5}',
+    ':root{--navy:#0F315C;--navy-mid:#1B4696;--navy-dark:#081B38;--indigo:#4F5AE8;--indigo-soft:#EEF0FF;--gold:#EAB308;--emerald:#10B981;--emerald-soft:#ECFDF5;--amber:#F59E0B;--amber-soft:#FFFBEB;--red:#EF4444;--red-soft:#FEF2F2;--bg:#F4F6FB;--card:#FFFFFF;--surface:#F8FAFC;--text:#0F172A;--muted:#64748B;--border:#E6ECF4;--shadow:0 6px 24px rgba(15,23,42,.045);--shadow-lg:0 24px 60px rgba(8,27,56,.26);--side-w:258px;}',
+    '*{box-sizing:border-box;margin:0;padding:0}',
+    'body{font-family:"Plus Jakarta Sans",sans-serif;background:var(--bg);color:var(--text);line-height:1.5;min-height:100vh;-webkit-font-smoothing:antialiased}',
     '.mono{font-family:"JetBrains Mono",monospace}',
-    '.topbar{background:linear-gradient(135deg,#1A4B84 0%,var(--navy) 55%,var(--navy-dark) 100%);color:#fff;padding:18px 24px}',
-    '.topbar-inner{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}',
-    '.brand{display:flex;align-items:center;gap:12px}.brand-badge{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:var(--gold)}',
-    '.brand h1{font-size:17px;font-weight:800}.brand p{font-size:12px;color:rgba(255,255,255,.78)}',
-    '.live-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);padding:7px 14px;border-radius:99px;font-size:12px;font-weight:600}.dot{width:8px;height:8px;border-radius:50%;background:var(--emerald)}',
-    '.container{max-width:1180px;margin:20px auto;padding:0 16px 40px}',
-    '.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}',
-    '.tab-btn{border:1px solid var(--border);background:var(--card);color:var(--muted);padding:10px 18px;border-radius:12px;font-weight:700;font-size:13px;cursor:pointer}',
-    '.tab-btn.active{background:var(--navy);color:#fff;border-color:var(--navy)}',
-    '.panel{display:none}.panel.active{display:block}',
-    '.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:20px;margin-bottom:16px}',
-    '.card-title{font-size:16px;font-weight:800;color:var(--navy);margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}',
-    '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}',
-    '.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:16px}',
-    '.kpi{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px 16px}.kpi-label{font-size:12px;color:var(--muted);font-weight:600}.kpi-val{font-size:24px;font-weight:800;margin-top:4px;color:var(--navy)}',
-    'label.field{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px}',
-    'input,select{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-family:inherit;font-size:13px;background:#fff}',
+    'svg.ico{width:18px;height:18px;flex-shrink:0;display:block}',
+    /* LOGIN */
+    '.login-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:radial-gradient(circle at 85% 15%,rgba(234,179,8,.18),transparent 42%),radial-gradient(circle at 12% 85%,rgba(79,90,232,.26),transparent 45%),linear-gradient(155deg,#1A4B84 0%,var(--navy) 52%,var(--navy-dark) 100%)}',
+    '.login-card{width:100%;max-width:420px;background:#fff;border-radius:26px;padding:32px 28px;box-shadow:0 28px 65px rgba(4,16,33,.42);border:1px solid rgba(255,255,255,.3)}',
+    '.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}',
+    '.login-shield{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#2552B5 0%,var(--navy) 100%);border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:21px;color:var(--gold);flex-shrink:0;box-shadow:0 8px 18px rgba(15,49,92,.25)}',
+    '.login-brand small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.7px;color:var(--muted)}',
+    '.login-brand strong{display:block;font-size:21px;font-weight:800;color:var(--navy);line-height:1.15}',
+    '.login-brand span{display:block;font-size:10px;font-weight:800;color:#B45309;letter-spacing:.6px;margin-top:2px}',
+    '.login-title{font-size:17px;font-weight:800;color:var(--text);margin-bottom:4px}',
+    '.login-sub{font-size:12.5px;color:var(--muted);margin-bottom:18px}',
+    '.login-err{display:none;background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;border-radius:12px;padding:10px 12px;font-size:12.5px;font-weight:600;margin-bottom:14px}',
+    '.login-field{margin-bottom:14px}',
+    '.pw-wrap{position:relative}.pw-wrap input{padding-right:66px}',
+    '.pw-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--navy-mid);font-weight:700;font-size:11.5px;cursor:pointer;padding:6px 8px;border-radius:8px}',
+    '.login-footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--border);text-align:center}',
+    '.login-footer a{font-size:12.5px;font-weight:700;color:var(--navy-mid);text-decoration:none}',
+    '.login-footer a:hover{text-decoration:underline}',
+    /* APP SHELL: SIDEBAR + MAIN */
+    '#appShell{display:none;min-height:100vh}',
+    '.app-layout{display:flex;min-height:100vh}',
+    '.sidebar-scrim{display:none;position:fixed;inset:0;background:rgba(8,27,56,.45);backdrop-filter:blur(2px);z-index:35}',
+    '.sidebar{width:var(--side-w);background:#fff;border-right:1px solid var(--border);padding:22px 16px;display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:40;transition:transform .22s ease}',
+    '.side-brand{display:flex;align-items:center;gap:12px;padding:2px 6px 20px}',
+    '.side-logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#3B5BDB 0%,var(--navy) 100%);display:flex;align-items:center;justify-content:center;color:var(--gold);box-shadow:0 8px 18px rgba(30,58,138,.26);flex-shrink:0}',
+    '.side-brand-txt strong{display:block;font-size:16px;font-weight:800;color:var(--navy);letter-spacing:-.2px;line-height:1.15}',
+    '.side-brand-txt span{display:block;font-size:10px;font-weight:700;color:#B45309;letter-spacing:.4px;margin-top:2px}',
+    '.side-nav{display:flex;flex-direction:column;gap:4px;flex:1;overflow-y:auto}',
+    '.nav-item{width:100%;border:none;background:transparent;color:var(--muted);padding:11px 14px;border-radius:13px;font-family:inherit;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:11px;cursor:pointer;text-align:left;text-decoration:none;transition:all .16s ease}',
+    '.nav-item:hover{background:#F1F5F9;color:var(--text)}',
+    '.nav-item.active{background:linear-gradient(135deg,#4F5AE8 0%,#2645B8 100%);color:#fff;font-weight:700;box-shadow:0 8px 18px rgba(59,91,219,.28)}',
+    '.nav-item.active svg{color:#fff}',
+    '.nav-item.danger{color:#DC2626}',
+    '.nav-item.danger:hover{background:var(--red-soft)}',
+    '.nav-divider{height:1px;background:var(--border);margin:14px 6px 10px}',
+    '.nav-section-lbl{font-size:10px;font-weight:800;letter-spacing:.9px;color:#94A3B8;padding:4px 14px 6px;text-transform:uppercase}',
+    '.side-profile{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px}',
+    '.side-prof-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}',
+    '.side-avatar{width:38px;height:38px;border-radius:50%;background:var(--indigo-soft);color:var(--indigo);font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}',
+    '.side-prof-name{font-size:13px;font-weight:800;color:var(--text);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.side-prof-role{font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;margin-top:1px}',
+    '.side-logout-btn{width:100%;border:1px solid var(--border);background:#fff;color:#475569;padding:8px 12px;border-radius:10px;font-family:inherit;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;transition:.15s}',
+    '.side-logout-btn:hover{border-color:#FECACA;background:var(--red-soft);color:#B91C1C}',
+    /* MAIN CONTENT */
+    '.main-wrap{flex:1;margin-left:var(--side-w);min-width:0;padding:24px 28px 44px}',
+    '.main-inner{max-width:1240px;margin:0 auto}',
+    '.page-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-bottom:22px}',
+    '.page-hdr-left{display:flex;align-items:center;gap:12px;min-width:0}',
+    '.mobile-menu-btn{display:none;width:42px;height:42px;border-radius:12px;border:1px solid var(--border);background:#fff;color:var(--navy);align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}',
+    '.page-title{font-size:23px;font-weight:800;color:var(--text);letter-spacing:-.4px;line-height:1.2}',
+    '.page-sub{font-size:13px;color:var(--muted);margin-top:2px}',
+    '.page-hdr-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}',
+    '.live-pill{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--border);color:var(--text);padding:8px 14px;border-radius:12px;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.03)}',
+    '.dot{width:8px;height:8px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 3px rgba(16,185,129,.18)}',
+    '.panel{display:none}.panel.active{display:block;animation:fadeUp .18s ease}',
+    '@keyframes fadeUp{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}',
+    /* CARDS & KPI */
+    '.card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:22px;margin-bottom:18px;box-shadow:var(--shadow)}',
+    '.card-title{font-size:15.5px;font-weight:800;color:var(--text);margin-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}',
+    '.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:20px}',
+    '.kpi-card{background:#fff;border:1px solid var(--border);border-radius:20px;padding:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;justify-content:space-between;min-height:118px;position:relative;overflow:hidden}',
+    '.kpi-card.hero{background:linear-gradient(135deg,#1E3A8A 0%,#102554 55%,#091632 100%);border:none;color:#fff;box-shadow:0 14px 28px rgba(15,37,84,.22)}',
+    '.kpi-card.hero::after{content:"";position:absolute;right:-26px;top:-26px;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,rgba(234,179,8,.28),transparent 70%)}',
+    '.kpi-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}',
+    '.kpi-label{font-size:11.5px;font-weight:700;letter-spacing:.4px;color:var(--muted);text-transform:uppercase}',
+    '.kpi-card.hero .kpi-label{color:rgba(255,255,255,.78)}',
+    '.kpi-ico{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}',
+    '.kpi-ico.indigo{background:var(--indigo-soft);color:var(--indigo)}',
+    '.kpi-ico.emerald{background:var(--emerald-soft);color:var(--emerald)}',
+    '.kpi-ico.amber{background:var(--amber-soft);color:var(--amber)}',
+    '.kpi-ico.red{background:var(--red-soft);color:var(--red)}',
+    '.kpi-ico.gold{background:rgba(234,179,8,.2);color:var(--gold)}',
+    '.kpi-val{font-size:29px;font-weight:800;margin-top:10px;color:var(--text);letter-spacing:-.5px;line-height:1.1}',
+    '.kpi-card.hero .kpi-val{color:#fff}',
+    '.kpi-val.c-emerald{color:#059669}.kpi-val.c-amber{color:#D97706}.kpi-val.c-red{color:#DC2626}.kpi-val.c-indigo{color:#3B5BDB}',
+    '.kpi-sub{font-size:11.5px;color:var(--muted);margin-top:6px;font-weight:500}',
+    '.kpi-card.hero .kpi-sub{color:rgba(255,255,255,.7)}',
+    /* ANALYTICS GRID */
+    '.charts-grid{display:grid;grid-template-columns:1fr 1.65fr;gap:16px;margin-bottom:20px}',
+    '.chart-card{background:#fff;border:1px solid var(--border);border-radius:20px;padding:20px 22px;box-shadow:var(--shadow)}',
+    '.chart-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}',
+    '.chart-title{font-size:15px;font-weight:800;color:var(--text)}',
+    '.chart-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;font-weight:600;color:var(--muted)}',
+    '.leg-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}',
+    '.donut-wrap{display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap;padding:6px 0}',
+    /* FORMS & BUTTONS */
+    '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}',
+    '.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}',
+    '.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}',
+    'label.field{display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:6px}',
+    'input,select{width:100%;padding:10.5px 13px;border:1px solid #DCE3EE;border-radius:12px;font-family:inherit;font-size:13.5px;background:#fff;color:var(--text);transition:border-color .15s,box-shadow .15s}',
+    'input:focus,select:focus{outline:none;border-color:#4F5AE8;box-shadow:0 0 0 3px rgba(79,90,232,.14)}',
+    '.search-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}',
+    '.search-input-wrap{position:relative;flex:1;min-width:220px;max-width:420px}',
+    '.search-input-wrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#94A3B8;pointer-events:none}',
+    '.search-input-wrap input{padding-left:38px;background:var(--surface)}',
+    '.filter-pills{display:flex;flex-wrap:wrap;gap:6px}',
+    '.pill-btn{border:1px solid var(--border);background:#fff;color:var(--muted);padding:7px 13px;border-radius:99px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:.15s}',
+    '.pill-btn.active{background:var(--navy);color:#fff;border-color:var(--navy)}',
     '.btn-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}',
-    '.btn{border:none;border-radius:10px;padding:10px 16px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}',
-    '.btn-primary{background:var(--navy);color:#fff}.btn-emerald{background:var(--emerald);color:#fff}.btn-outline{background:#fff;color:var(--navy);border:1px solid var(--border)}',
-    '.toast{padding:12px 16px;border-radius:12px;font-size:13px;font-weight:600;margin-bottom:14px;display:none}',
-    '.toast.ok{display:block;background:#D1FAE5;color:#065F46;border:1px solid #A7F3D0}.toast.err{display:block;background:#FEE2E2;color:#991B1B;border:1px solid #FECACA}',
-    '.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}',
-    'th{background:#F8FAFC;color:var(--muted);font-weight:700;font-size:11.5px;text-transform:uppercase}',
-    '.badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700}',
-    '.b-ok{background:#D1FAE5;color:#065F46}.b-late{background:#FEF3C7;color:#92400E}.b-out{background:#FEE2E2;color:#991B1B}.b-navy{background:#DCE8F6;color:#0F315C}',
-    '.selfie-thumb{width:38px;height:38px;border-radius:8px;object-fit:cover;border:1px solid var(--border)}',
+    '.btn{border:none;border-radius:12px;padding:10.5px 16px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:all .15s ease;text-decoration:none}',
+    '.btn:disabled{opacity:.6;cursor:not-allowed}',
+    '.btn-primary{background:linear-gradient(135deg,#3B5BDB 0%,var(--navy) 100%);color:#fff;box-shadow:0 6px 16px rgba(30,58,138,.22)}',
+    '.btn-primary:hover{filter:brightness(1.06);transform:translateY(-1px)}',
+    '.btn-emerald{background:#fff;color:#059669;border:1px solid #BBF7D0;box-shadow:0 2px 8px rgba(16,185,129,.08)}',
+    '.btn-emerald:hover{background:var(--emerald-soft)}',
+    '.btn-emerald-solid{background:linear-gradient(135deg,#10B981 0%,#059669 100%);color:#fff;box-shadow:0 6px 14px rgba(16,185,129,.22)}',
+    '.btn-outline{background:#fff;color:var(--navy);border:1px solid var(--border)}',
+    '.btn-outline:hover{background:var(--surface);border-color:#CBD5E1}',
+    '.btn-danger{background:var(--red-soft);color:#B91C1C;border:1px solid #FECACA}',
+    '.btn-danger:hover{background:#FEE2E2}',
+    '.btn-sm{padding:6.5px 11px;font-size:12px;border-radius:10px}',
+    '.btn-ghost{background:transparent;color:var(--muted);padding:7px 10px}',
+    '.btn-ghost:hover{background:#F1F5F9;color:var(--text)}',
+    /* TOAST */
+    '.toast{padding:12px 16px;border-radius:14px;font-size:13px;font-weight:700;margin-bottom:16px;display:none;box-shadow:0 8px 20px rgba(15,23,42,.08)}',
+    '.toast.ok{display:block;background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0}',
+    '.toast.err{display:block;background:#FEF2F2;color:#991B1B;border:1px solid #FECACA}',
+    /* TABLE */
+    '.table-wrap{overflow-x:auto}',
+    'table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}',
+    'th,td{padding:13px 12px;border-bottom:1px solid #EFF3F8;text-align:left;vertical-align:middle}',
+    'th{background:#F8FAFC;color:#64748B;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.5px}',
+    'th:first-child{border-radius:12px 0 0 12px}th:last-child{border-radius:0 12px 12px 0}',
+    'tbody tr:hover{background:#FAFCFF}',
+    'tbody tr:last-child td{border-bottom:none}',
+    '.emp-cell{display:flex;align-items:center;gap:11px}',
+    '.emp-av{width:38px;height:38px;border-radius:12px;background:var(--indigo-soft);color:var(--indigo);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}',
+    '.emp-av.off{background:#F1F5F9;color:#94A3B8}',
+    '.badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700;white-space:nowrap}',
+    '.b-ok{background:#ECFDF5;color:#047857}.b-late{background:#FFFBEB;color:#B45309}.b-out{background:#FEF2F2;color:#B91C1C}.b-navy{background:#EEF2FF;color:#1E40AF}',
+    '.selfie-thumb{width:38px;height:38px;border-radius:10px;object-fit:cover;border:1px solid var(--border)}',
+    '.empty-state{text-align:center;padding:38px 18px;color:var(--muted)}',
+    '.empty-ico{width:54px;height:54px;border-radius:16px;background:var(--indigo-soft);color:var(--indigo);display:inline-flex;align-items:center;justify-content:center;margin-bottom:10px}',
+    /* MODAL DIALOG (TAMBAH / EDIT PEGAWAI & CUTI) */
+    '.modal-backdrop{position:fixed;inset:0;background:rgba(8,21,48,.58);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:18px;z-index:60}',
+    '.modal-backdrop.open{display:flex;animation:fadeIn .15s ease}',
+    '@keyframes fadeIn{from{opacity:0}to{opacity:1}}',
+    '.modal-dialog{background:#fff;border-radius:24px;width:100%;max-width:760px;max-height:92vh;display:flex;flex-direction:column;box-shadow:var(--shadow-lg);border:1px solid #E2E8F0;overflow:hidden;animation:popIn .18s ease}',
+    '.modal-dialog.sm{max-width:440px}',
+    '@keyframes popIn{from{opacity:.5;transform:scale(.96) translateY(8px)}to{opacity:1;transform:none}}',
+    '.modal-header{padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff}',
+    '.modal-hdr-left{display:flex;align-items:center;gap:12px;min-width:0}',
+    '.modal-hdr-ico{width:42px;height:42px;border-radius:13px;background:var(--indigo-soft);color:var(--indigo);display:flex;align-items:center;justify-content:center;flex-shrink:0}',
+    '.modal-title{font-size:17px;font-weight:800;color:var(--text);line-height:1.2}',
+    '.modal-sub{font-size:12px;color:var(--muted);margin-top:2px}',
+    '.modal-close{width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:#fff;color:#64748B;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;flex-shrink:0}',
+    '.modal-close:hover{background:#F1F5F9;color:var(--text)}',
+    '.modal-body{padding:20px 24px;overflow-y:auto;flex:1;background:#FAFBFD}',
+    '.form-section{background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px 18px;margin-bottom:14px}',
+    '.form-section:last-child{margin-bottom:0}',
+    '.form-sec-head{display:flex;align-items:center;gap:9px;margin-bottom:12px}',
+    '.form-sec-ico{width:28px;height:28px;border-radius:8px;background:#EEF2FF;color:var(--navy-mid);display:flex;align-items:center;justify-content:center;flex-shrink:0}',
+    '.form-sec-ico.amber{background:var(--amber-soft);color:#B45309}',
+    '.form-sec-ico.emerald{background:var(--emerald-soft);color:#047857}',
+    '.form-sec-title{font-size:13.5px;font-weight:800;color:var(--navy)}',
+    '.form-sec-hint{font-size:11.5px;color:var(--muted)}',
+    '.modal-footer{padding:15px 24px;border-top:1px solid var(--border);background:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px}',
     '.print-header,.print-footer{display:none}',
-    '.auth-overlay{position:fixed;inset:0;background:rgba(8,29,56,.78);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}.auth-box{background:#fff;border-radius:20px;padding:24px;max-width:380px;width:100%}',
-    '@media print{body{background:#fff;color:#000}.topbar,.tabs,.no-print,.auth-overlay{display:none!important}.container{max-width:100%;margin:0;padding:0}.panel{display:none!important}#tab-laporan{display:block!important}.card{border:none;padding:0}.print-header{display:block;border-bottom:2px solid #0F315C;padding-bottom:10px;margin-bottom:14px;text-align:center}.print-footer{display:flex;justify-content:space-between;margin-top:28px;font-size:12px}th{background:#EFEFEF!important;color:#000!important}.selfie-col{display:none!important}}',
+    /* RESPONSIVE */
+    '@media(max-width:1120px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.charts-grid{grid-template-columns:1fr}}',
+    '@media(max-width:900px){.sidebar{transform:translateX(-100%)}.sidebar.open{transform:translateX(0);box-shadow:var(--shadow-lg)}.sidebar-scrim.open{display:block}.main-wrap{margin-left:0;padding:16px 14px 36px}.mobile-menu-btn{display:flex}.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+    '@media(max-width:600px){.kpi-grid{grid-template-columns:1fr 1fr;gap:10px}.kpi-card{padding:15px;min-height:102px}.kpi-val{font-size:23px}.grid-2,.grid-3{grid-template-columns:1fr}.page-title{font-size:19px}.modal-backdrop{padding:10px}.modal-header,.modal-body,.modal-footer{padding:14px 16px}}',
+    '@media print{body{background:#fff;color:#000}.login-screen,.sidebar,.sidebar-scrim,.page-header,.no-print,.modal-backdrop,.charts-grid{display:none!important}#appShell{display:block!important}.main-wrap{margin-left:0;padding:0}.panel{display:none!important}#tab-laporan{display:block!important}.card{border:none;box-shadow:none;padding:0}.print-header{display:block;border-bottom:2px solid #0F315C;padding-bottom:10px;margin-bottom:14px;text-align:center}.print-footer{display:flex;justify-content:space-between;margin-top:28px;font-size:12px}th{background:#EFEFEF!important;color:#000!important}.selfie-col{display:none!important}.kpi-card{box-shadow:none;border:1px solid #CBD5E1;background:#fff!important;color:#000!important}.kpi-card.hero .kpi-label,.kpi-card.hero .kpi-val,.kpi-card.hero .kpi-sub{color:#000!important}}',
     '</style></head><body>',
-    '<div class="topbar"><div class="topbar-inner"><div class="brand"><div class="brand-badge">S</div><div><h1>SATPOL PP PROV. SULAWESI TENGAH</h1><p id="ssName">B-INTEG • #BERANI BERINTEGRITAS</p></div></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><a href="?page=pegawai" target="_top" style="text-decoration:none;background:var(--gold);color:#081D38;padding:7px 14px;border-radius:99px;font-size:12px;font-weight:800">Mode Presensi Pegawai</a><div class="live-pill"><span class="dot"></span><span id="officeBadge">Google Sheets Aktif</span></div></div></div></div>',
-    '<div class="container"><div id="toast" class="toast"></div>',
-    '<div class="tabs no-print">',
-    '<button class="tab-btn active" onclick="switchTab(\'laporan\', this)">Laporan &amp; Cetak</button>',
-    '<button class="tab-btn" onclick="switchTab(\'waktu\', this)">Atur Waktu Absensi</button>',
-    '<button class="tab-btn" onclick="switchTab(\'lokasi\', this)">Atur Lokasi Geofence</button></div>',
+    /* LOGIN SCREEN */
+    '<div id="loginScreen" class="login-screen"><div class="login-card">',
+    '<div class="login-brand"><div class="login-shield">S</div><div><small>SATPOL PP PROV. SULTENG</small><strong>B-INTEG</strong><span>#BERANI • BERINTEGRITAS</span></div></div>',
+    '<div id="loginTitle" class="login-title">Login Dashboard Admin</div>',
+    '<div id="loginSub" class="login-sub">Masuk dengan akun administrator untuk mengelola laporan, pegawai, lokasi, dan cuti/dinas luar.</div>',
+    '<div id="loginErr" class="login-err"></div>',
+    '<form onsubmit="return submitLoginForm(event)">',
+    '<div class="login-field"><label class="field">Username Admin</label><input type="text" id="loginUser" autocomplete="username" placeholder="Masukkan username admin" required></div>',
+    '<div class="login-field"><label class="field">Password</label><div class="pw-wrap"><input type="password" id="loginPass" autocomplete="current-password" placeholder="Masukkan password" required><button type="button" class="pw-toggle" onclick="togglePw(\'loginPass\',this)">Lihat</button></div></div>',
+    '<div class="login-field" id="loginConfirmWrap" style="display:none"><label class="field">Konfirmasi Password</label><div class="pw-wrap"><input type="password" id="loginPassConfirm" autocomplete="new-password" placeholder="Ulangi password baru"><button type="button" class="pw-toggle" onclick="togglePw(\'loginPassConfirm\',this)">Lihat</button></div></div>',
+    '<div class="login-field" id="loginSecretWrap" style="display:none"><label class="field">API Secret</label><input type="password" id="loginApiSecret" placeholder="Masukkan API_SECRET Apps Script"></div>',
+    '<button type="submit" class="btn btn-primary" id="loginSubmitBtn" style="width:100%;padding:13px;margin-top:6px;font-size:14px">Masuk Dashboard</button>',
+    '</form>',
+    '<div class="login-footer"><a href="?page=pegawai" target="_top">Buka Mode Presensi Pegawai (Tanpa Login) &rarr;</a></div>',
+    '</div></div>',
+    /* APP SHELL */
+    '<div id="appShell"><div class="app-layout">',
+    '<div id="sidebarScrim" class="sidebar-scrim" onclick="toggleSidebar(false)"></div>',
+    /* SIDEBAR */
+    '<aside id="sidebar" class="sidebar no-print">',
+    '<div class="side-brand">',
+    '<div class="side-logo"><svg class="ico" style="width:22px;height:22px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>',
+    '<div class="side-brand-txt"><strong>B-INTEG</strong><span>#BERANI • BERINTEGRITAS</span></div>',
+    '</div>',
+    '<nav class="side-nav">',
+    '<button class="nav-item active" data-tab="laporan" onclick="switchTab(\'laporan\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>Dashboard &amp; Laporan</button>',
+    '<button class="nav-item" data-tab="pegawai" onclick="switchTab(\'pegawai\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Data Pegawai</button>',
+    '<button class="nav-item" data-tab="izin" onclick="switchTab(\'izin\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Cuti &amp; Dinas Luar</button>',
+    '<button class="nav-item" data-tab="waktu" onclick="switchTab(\'waktu\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>Atur Waktu Absensi</button>',
+    '<button class="nav-item" data-tab="lokasi" onclick="switchTab(\'lokasi\',this)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Lokasi Geofence</button>',
+    '<div class="nav-divider"></div>',
+    '<div class="nav-section-lbl">Administrator Panel</div>',
+    '<button class="nav-item" onclick="openAccountModal()"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>Ubah Akun Admin</button>',
+    '<a class="nav-item" href="?page=pegawai" target="_top"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>Mode Presensi Pegawai</a>',
+    '</nav>',
+    '<div class="side-profile">',
+    '<div class="side-prof-row"><div class="side-avatar" id="sideAvatar">A</div><div style="min-width:0"><div class="side-prof-name" id="adminUserBadge">Admin</div><div class="side-prof-role">Administrator</div></div></div>',
+    '<button class="side-logout-btn" onclick="logoutAdmin()"><svg class="ico" style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Keluar</button>',
+    '</div>',
+    '</aside>',
+    /* MAIN CONTENT */
+    '<main class="main-wrap"><div class="main-inner">',
+    '<div class="page-header no-print">',
+    '<div class="page-hdr-left">',
+    '<button class="mobile-menu-btn" onclick="toggleSidebar(true)" aria-label="Menu"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>',
+    '<div><h1 class="page-title" id="pageTitle">Overview Presensi</h1><p class="page-sub" id="ssName">Satpol PP Prov. Sulawesi Tengah • Memuat database...</p></div>',
+    '</div>',
+    '<div class="page-hdr-actions" id="pageActions">',
+    '<div class="live-pill"><span class="dot"></span><span id="officeBadge">Google Sheets Aktif</span></div>',
+    '<button class="btn btn-emerald" id="hdrExportBtn" onclick="exportCsv()"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Excel / CSV</button>',
+    '<button class="btn btn-primary" id="hdrAddEmpBtn" style="display:none" onclick="openEmpModal()"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Tambah Data Pegawai</button>',
+    '<button class="btn btn-primary" id="hdrAddLeaveBtn" style="display:none" onclick="openLeaveModal()"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Tambah Cuti / DL</button>',
+    '</div></div>',
+    '<div id="toast" class="toast no-print"></div>',
+    /* TAB 1: DASHBOARD & LAPORAN */
     '<div id="tab-laporan" class="panel active">',
     '<div class="print-header"><p style="font-size:12px;font-weight:700;letter-spacing:.5px;">PEMERINTAH PROVINSI SULAWESI TENGAH</p><h2 id="printTitle" style="font-size:17px;color:#0F315C;margin-top:2px;">SATUAN POLISI PAMONG PRAJA • LAPORAN KEHADIRAN PEGAWAI</h2><p id="printMeta" style="font-size:11.5px;color:#334155;margin-top:4px;"></p></div>',
-    '<div class="card no-print"><div class="card-title"><span>Filter Laporan Kehadiran Pegawai</span><button class="btn btn-outline" onclick="loadReport()">Muat Ulang</button></div>',
-    '<div class="grid"><div><label class="field">Dari Tanggal</label><input type="date" id="fStart"></div><div><label class="field">Sampai Tanggal</label><input type="date" id="fEnd"></div><div><label class="field">Bidang / Unit</label><select id="fDiv"><option value="ALL">Semua Unit</option></select></div><div><label class="field">Status</label><select id="fStatus"><option value="ALL">Semua Status</option><option value="TEPAT_WAKTU">Tepat Waktu</option><option value="TERLAMBAT">Terlambat</option><option value="PULANG">Check-Out Pulang</option><option value="LUAR_RADIUS">Di Luar Radius GPS</option></select></div><div><label class="field">Cari Nama / NIP Pegawai</label><input type="text" id="fSearch" placeholder="Ketik nama atau NIP..."></div></div>',
-    '<div class="btn-row"><button class="btn btn-primary" onclick="loadReport()">Tampilkan Laporan</button><button class="btn btn-emerald" onclick="printReport()">Cetak Laporan (Print / PDF)</button><button class="btn btn-outline" onclick="exportCsv()">Ekspor CSV</button></div></div>',
-    '<div class="kpi-grid"><div class="kpi"><div class="kpi-label">Total Catatan</div><div class="kpi-val" id="kTotal">0</div></div><div class="kpi"><div class="kpi-label">Tepat Waktu</div><div class="kpi-val" style="color:var(--emerald)" id="kOnTime">0</div></div><div class="kpi"><div class="kpi-label">Terlambat</div><div class="kpi-val" style="color:var(--amber)" id="kLate">0</div></div><div class="kpi"><div class="kpi-label">Luar Radius GPS</div><div class="kpi-val" style="color:var(--red)" id="kOut">0</div></div></div>',
-    '<div class="card"><div class="card-title no-print"><span>Data Kehadiran Pegawai</span><span class="mono" style="font-size:12px;color:var(--muted)" id="reportCountLabel">0 baris</span></div>',
+    '<div class="kpi-grid">',
+    '<div class="kpi-card hero"><div class="kpi-top"><div class="kpi-label">Total Catatan</div><div class="kpi-ico gold"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div></div><div class="kpi-val" id="kTotal">0</div><div class="kpi-sub">Total presensi terfilter</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Tepat Waktu</div><div class="kpi-ico emerald"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div></div><div class="kpi-val c-emerald" id="kOnTime">0</div><div class="kpi-sub">Hadir sesuai jadwal</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Terlambat</div><div class="kpi-ico amber"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div></div><div class="kpi-val c-amber" id="kLate">0</div><div class="kpi-sub">Melewati batas toleransi</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Luar Radius GPS</div><div class="kpi-ico red"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div></div><div class="kpi-val c-red" id="kOut">0</div><div class="kpi-sub">Perlu verifikasi lokasi</div></div>',
+    '</div>',
+    '<div class="charts-grid no-print">',
+    '<div class="chart-card"><div class="chart-head"><span class="chart-title">Distribusi Kehadiran</span></div><div id="distChartWrap" class="donut-wrap"><div style="color:var(--muted);font-size:12.5px;padding:24px 0">Menunggu data laporan...</div></div></div>',
+    '<div class="chart-card"><div class="chart-head"><span class="chart-title">Tren Presensi Terfilter</span><div class="chart-legend"><span><i class="leg-dot" style="background:#10B981"></i>Tepat Waktu</span><span><i class="leg-dot" style="background:#F59E0B"></i>Terlambat</span><span><i class="leg-dot" style="background:#4F5AE8"></i>Lainnya</span></div></div><div id="trendChartWrap" style="width:100%;min-height:175px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px">Menunggu data laporan...</div></div>',
+    '</div>',
+    '<div class="card no-print"><div class="card-title"><span>Filter Laporan Kehadiran Pegawai</span><button class="btn btn-outline btn-sm" onclick="loadReport()">Muat Ulang</button></div>',
+    '<div class="grid"><div><label class="field">Dari Tanggal</label><input type="date" id="fStart"></div><div><label class="field">Sampai Tanggal</label><input type="date" id="fEnd"></div><div><label class="field">Bidang / Unit</label><select id="fDiv"><option value="ALL">Semua Unit</option></select></div><div><label class="field">Status</label><select id="fStatus"><option value="ALL">Semua Status</option><option value="TEPAT_WAKTU">Tepat Waktu</option><option value="TERLAMBAT">Terlambat</option><option value="DINAS_LUAR">Dinas Luar</option><option value="PULANG">Check-Out Pulang</option><option value="LUAR_RADIUS">Di Luar Radius GPS</option></select></div><div><label class="field">Cari Nama / NIP Pegawai</label><input type="text" id="fSearch" placeholder="Ketik nama atau NIP..."></div></div>',
+    '<div class="btn-row"><button class="btn btn-primary" onclick="loadReport()">Tampilkan Laporan</button><button class="btn btn-emerald-solid" onclick="printReport()">Cetak Laporan (Print / PDF)</button><button class="btn btn-outline" onclick="exportCsv()">Ekspor CSV</button></div></div>',
+    '<div class="card"><div class="card-title no-print"><span>Data Kehadiran Pegawai</span><span class="badge b-navy mono" id="reportCountLabel">0 baris</span></div>',
     '<div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>NIP</th><th>Nama Pegawai &amp; Unit</th><th>Tipe</th><th>Waktu</th><th>Lokasi GPS &amp; Jarak</th><th>Status</th><th class="selfie-col">Selfie</th><th>Catatan</th></tr></thead><tbody id="reportBody"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Memuat data...</td></tr></tbody></table></div></div>',
     '<div class="print-footer"><div>Dicetak melalui Portal Web Admin Satpol PP Prov. Sulteng</div><div style="text-align:center">Mengetahui,<br>Kasubbag Kepegawaian / Admin<br><br><br>( ____________________ )</div></div></div>',
-    '<div id="tab-waktu" class="panel"><div class="card"><div class="card-title"><span>Pengaturan Jam Kerja &amp; Toleransi Keterlambatan</span></div>',
-    '<div class="grid"><div><label class="field">Jam Masuk Kerja</label><input type="time" id="cfgWorkStart" value="08:00"></div><div><label class="field">Jam Pulang Kerja</label><input type="time" id="cfgWorkEnd" value="16:00"></div><div><label class="field">Toleransi Terlambat (Menit)</label><input type="number" id="cfgTolerance" min="0" max="120" value="15"></div><div><label class="field">Hari Kerja Aktif</label><select id="cfgWorkDays"><option value="Senin - Jumat">Senin - Jumat (5 Hari)</option><option value="Senin - Sabtu">Senin - Sabtu (6 Hari)</option><option value="Shift Harian">Setiap Hari (Shift)</option></select></div></div>',
-    '<div class="btn-row"><button class="btn btn-primary" onclick="saveSettings()">Simpan Pengaturan Waktu ke Sheets</button></div></div></div>',
-    '<div id="tab-lokasi" class="panel"><div class="card"><div class="card-title"><span>Pengaturan Titik Geofence &amp; Radius Kantor</span></div>',
-    '<div class="grid"><div><label class="field">Nama Lokasi / Kantor</label><input type="text" id="cfgOfficeName" placeholder="Satuan Polisi Pamong Praja Prov. Sulteng"></div><div><label class="field">Radius Toleransi (Meter)</label><input type="number" id="cfgRadius" min="20" max="5000" value="100"></div><div><label class="field">Latitude</label><input type="number" step="0.000001" id="cfgLat"></div><div><label class="field">Longitude</label><input type="number" step="0.000001" id="cfgLng"></div></div>',
-    '<div class="btn-row"><button class="btn btn-outline" onclick="useBrowserGps()">Gunakan Lokasi GPS Browser Saat Ini</button><button class="btn btn-outline" onclick="openGoogleMapsPreview()">Buka Titik di Google Maps</button><button class="btn btn-emerald" onclick="saveSettings()">Simpan Lokasi ke Google Sheets</button></div></div></div></div>',
-    '<div id="authModal" class="auth-overlay"><div class="auth-box"><h3 style="color:var(--navy);margin-bottom:6px">Verifikasi API Secret</h3><p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Apps Script ini dilindungi API_SECRET.</p><input type="password" id="authKeyInput" placeholder="API Secret"><div class="btn-row"><button class="btn btn-primary" style="width:100%;justify-content:center" onclick="submitAuth()">Masuk Portal Admin</button></div></div></div>',
+    /* TAB 2: DATA PEGAWAI (FORM MUNCUL SEBAGAI MODAL) */
+    '<div id="tab-pegawai" class="panel">',
+    '<div class="kpi-grid">',
+    '<div class="kpi-card hero"><div class="kpi-top"><div class="kpi-label">Total Pegawai</div><div class="kpi-ico gold"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div></div><div class="kpi-val" id="ekTotal">0</div><div class="kpi-sub">Terdaftar di database</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Pegawai Aktif</div><div class="kpi-ico emerald"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg></div></div><div class="kpi-val c-emerald" id="ekActive">0</div><div class="kpi-sub">Dapat melakukan presensi</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Pos Jaga Khusus</div><div class="kpi-ico indigo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div></div><div class="kpi-val c-indigo" id="ekCustomLoc">0</div><div class="kpi-sub">Koordinat di luar kantor utama</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Jam Shift Khusus</div><div class="kpi-ico amber"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></div></div><div class="kpi-val c-amber" id="ekCustomShift">0</div><div class="kpi-sub">Jadwal jam dinas berbeda</div></div>',
+    '</div>',
+    '<div class="card"><div class="card-title"><span>Daftar Pegawai &amp; Penugasan Pos</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge b-navy mono" id="empCountLabel">0 pegawai</span><button class="btn btn-outline btn-sm" onclick="loadEmployees()">Muat Ulang</button><button class="btn btn-primary btn-sm" onclick="openEmpModal()"><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Tambah Data Pegawai</button></div></div>',
+    '<div class="search-bar"><div class="search-input-wrap"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="empSearch" placeholder="Cari nama, NIP, unit, atau nama pos jaga..." oninput="renderEmployees()"></div>',
+    '<div class="filter-pills" id="empFilterPills"><button class="pill-btn active" onclick="setEmpFilter(\'ALL\',this)">Semua</button><button class="pill-btn" onclick="setEmpFilter(\'AKTIF\',this)">Aktif</button><button class="pill-btn" onclick="setEmpFilter(\'LOC\',this)">Lokasi Khusus</button><button class="pill-btn" onclick="setEmpFilter(\'SHIFT\',this)">Jam Khusus</button></div></div>',
+    '<div class="table-wrap"><table><thead><tr><th>Pegawai &amp; NIP</th><th>Jam Dinas</th><th>Lokasi Absen / Pos</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead><tbody id="empBody"><tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">Memuat data pegawai...</td></tr></tbody></table></div></div></div>',
+    /* TAB 3: CUTI & DINAS LUAR */
+    '<div id="tab-izin" class="panel">',
+    '<div class="kpi-grid">',
+    '<div class="kpi-card hero"><div class="kpi-top"><div class="kpi-label">Total Pengajuan</div><div class="kpi-ico gold"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div></div><div class="kpi-val" id="lkTotal">0</div><div class="kpi-sub">Semua catatan izin</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Aktif Hari Ini</div><div class="kpi-ico emerald"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div></div><div class="kpi-val c-emerald" id="lkToday">0</div><div class="kpi-sub">Berlaku tanggal hari ini</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Dinas Luar</div><div class="kpi-ico indigo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div></div><div class="kpi-val c-indigo" id="lkDL">0</div><div class="kpi-sub">Bebas lokasi absen GPS</div></div>',
+    '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Cuti</div><div class="kpi-ico amber"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg></div></div><div class="kpi-val c-amber" id="lkCuti">0</div><div class="kpi-sub">Tidak perlu presensi</div></div>',
+    '</div>',
+    '<div class="card"><div class="card-title"><span>Daftar Cuti &amp; Dinas Luar Pegawai</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge b-navy mono" id="lvCountLabel">0 data</span><button class="btn btn-outline btn-sm" onclick="loadLeaves()">Muat Ulang</button><button class="btn btn-primary btn-sm" onclick="openLeaveModal()"><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Tambah Cuti / DL</button></div></div>',
+    '<div class="search-bar"><div class="search-input-wrap"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="lvSearch" placeholder="Cari nama, NIP, atau keterangan..." oninput="renderLeaves()"></div>',
+    '<select id="lvFilterJenis" style="max-width:190px;background:var(--surface)" onchange="renderLeaves()"><option value="ALL">Semua Jenis</option><option value="DINAS_LUAR">Dinas Luar</option><option value="CUTI">Cuti</option></select></div>',
+    '<div class="table-wrap"><table><thead><tr><th>Pegawai</th><th>Jenis</th><th>Periode</th><th>Keterangan</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead><tbody id="lvBody"><tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted)">Memuat data cuti &amp; dinas luar...</td></tr></tbody></table></div></div></div>',
+    /* TAB 4: WAKTU ABSENSI */
+    '<div id="tab-waktu" class="panel"><div class="card"><div class="card-title"><span>Pengaturan Jam Kerja &amp; Toleransi Keterlambatan (Default Kantor)</span></div>',
+    '<p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Jadwal ini berlaku otomatis bagi seluruh pegawai kecuali pegawai yang memiliki jam shift khusus di menu Data Pegawai.</p>',
+    '<div class="grid-2"><div><label class="field">Jam Masuk Kerja</label><input type="time" id="cfgWorkStart" value="08:00"></div><div><label class="field">Jam Pulang Kerja</label><input type="time" id="cfgWorkEnd" value="16:00"></div><div><label class="field">Toleransi Terlambat (Menit)</label><input type="number" id="cfgTolerance" min="0" max="120" value="15"></div><div><label class="field">Hari Kerja Aktif</label><select id="cfgWorkDays"><option value="Senin - Jumat">Senin - Jumat (5 Hari)</option><option value="Senin - Sabtu">Senin - Sabtu (6 Hari)</option><option value="Shift Harian">Setiap Hari (Shift)</option></select></div></div>',
+    '<div class="btn-row" style="margin-top:20px"><button class="btn btn-primary" onclick="saveSettings()">Simpan Pengaturan Waktu ke Sheets</button></div></div></div>',
+    /* TAB 5: LOKASI GEOFENCE */
+    '<div id="tab-lokasi" class="panel"><div class="card"><div class="card-title"><span>Pengaturan Titik Geofence &amp; Radius Kantor Utama</span></div>',
+    '<p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Pegawai hanya dapat melakukan presensi di dalam radius titik ini (kecuali pos khusus atau status Dinas Luar).</p>',
+    '<div class="grid-2"><div><label class="field">Nama Lokasi / Kantor</label><input type="text" id="cfgOfficeName" placeholder="Satuan Polisi Pamong Praja Prov. Sulteng"></div><div><label class="field">Radius Toleransi (Meter)</label><input type="number" id="cfgRadius" min="20" max="5000" value="100"></div><div><label class="field">Latitude</label><input type="number" step="0.000001" id="cfgLat"></div><div><label class="field">Longitude</label><input type="number" step="0.000001" id="cfgLng"></div></div>',
+    '<div class="btn-row" style="margin-top:20px"><button class="btn btn-outline" onclick="useBrowserGps()">Gunakan Lokasi GPS Browser Saat Ini</button><button class="btn btn-outline" onclick="openGoogleMapsPreview()">Buka Titik di Google Maps</button><button class="btn btn-emerald-solid" onclick="saveSettings()">Simpan Lokasi ke Google Sheets</button></div></div></div>',
+    '</div></main></div></div>',
+    /* MODAL: TAMBAH / EDIT DATA PEGAWAI */
+    '<div id="empModal" class="modal-backdrop" onclick="if(event.target===this)closeEmpModal()"><div class="modal-dialog">',
+    '<div class="modal-header"><div class="modal-hdr-left"><div class="modal-hdr-ico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></div><div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 class="modal-title" id="empFormTitle">Tambah Data Pegawai</h3><span class="badge b-navy" id="empEditBadge" style="display:none">Mode Edit</span></div><p class="modal-sub">Atur identitas, jadwal shift khusus, dan titik pos jaga pegawai.</p></div></div><button class="modal-close" onclick="closeEmpModal()" aria-label="Tutup">&times;</button></div>',
+    '<div class="modal-body"><input type="hidden" id="empOrigNip">',
+    '<div class="form-section"><div class="form-sec-head"><div class="form-sec-ico"><svg class="ico" style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div><div><div class="form-sec-title">Identitas Pegawai</div><div class="form-sec-hint">Kolom bertanda (*) wajib diisi.</div></div></div>',
+    '<div class="grid-2">',
+    '<div><label class="field">NIP Pegawai *</label><input type="text" id="empNip" placeholder="Contoh: 198501012010011001"></div>',
+    '<div><label class="field">Nama Lengkap *</label><input type="text" id="empNama" placeholder="Nama lengkap pegawai"></div>',
+    '<div><label class="field">Jabatan</label><input type="text" id="empJabatan" placeholder="Polisi Pamong Praja"></div>',
+    '<div><label class="field">Bidang / Unit / Pos Jaga</label><input type="text" id="empDivisi" placeholder="Contoh: Pos Kantor Gubernur"></div>',
+    '<div><label class="field">Status Pegawai</label><select id="empAktif"><option value="YA">Aktif</option><option value="TIDAK">Nonaktif</option></select></div>',
+    '</div></div>',
+    '<div class="form-section"><div class="form-sec-head"><div class="form-sec-ico amber"><svg class="ico" style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></div><div><div class="form-sec-title">Jadwal Jam Absensi Khusus (Opsional)</div><div class="form-sec-hint">Kosongkan kolom jika pegawai mengikuti jadwal kantor utama.</div></div></div>',
+    '<div class="grid-2">',
+    '<div><label class="field">Jam Masuk Khusus</label><input type="time" id="empStart"></div>',
+    '<div><label class="field">Jam Pulang Khusus</label><input type="time" id="empEnd"></div>',
+    '<div><label class="field">Toleransi Terlambat (Menit)</label><input type="number" id="empTol" min="0" max="180" placeholder="Ikut default"></div>',
+    '<div><label class="field">Hari Kerja Khusus</label><select id="empDays"><option value="">Ikut Default Kantor</option><option value="Senin - Jumat">Senin - Jumat (5 Hari)</option><option value="Senin - Sabtu">Senin - Sabtu (6 Hari)</option><option value="Shift Harian">Setiap Hari (Shift)</option></select></div>',
+    '</div></div>',
+    '<div class="form-section"><div class="form-sec-head"><div class="form-sec-ico emerald"><svg class="ico" style="width:15px;height:15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div><div><div class="form-sec-title">Lokasi Absen / Pos Jaga Khusus (Opsional)</div><div class="form-sec-hint">Contoh: Pos Kantor Gubernur, Pos DPRD, atau lokasi tugas lain.</div></div></div>',
+    '<div class="grid-2">',
+    '<div><label class="field">Nama Pos / Lokasi</label><input type="text" id="empOfficeName" placeholder="Contoh: Pos Kantor Gubernur"></div>',
+    '<div><label class="field">Radius Toleransi (Meter)</label><input type="number" id="empRadius" min="10" max="5000" placeholder="Ikut default"></div>',
+    '<div><label class="field">Latitude</label><input type="number" step="0.000001" id="empLat" placeholder="-0.897553"></div>',
+    '<div><label class="field">Longitude</label><input type="number" step="0.000001" id="empLng" placeholder="119.878073"></div>',
+    '</div>',
+    '<div class="btn-row"><button type="button" class="btn btn-outline btn-sm" onclick="useEmpBrowserGps()">Gunakan GPS Saat Ini</button><button type="button" class="btn btn-outline btn-sm" onclick="copyGlobalLocationToEmp()">Salin Lokasi Kantor Utama</button><button type="button" class="btn btn-outline btn-sm" onclick="previewEmpMap()">Lihat di Google Maps</button></div>',
+    '</div></div>',
+    '<div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeEmpModal()">Batal</button><button type="button" class="btn btn-primary" id="empSaveBtn" onclick="saveEmployee()">Simpan Data Pegawai</button></div>',
+    '</div></div>',
+    /* MODAL: TAMBAH / EDIT CUTI & DINAS LUAR */
+    '<div id="leaveModal" class="modal-backdrop" onclick="if(event.target===this)closeLeaveModal()"><div class="modal-dialog">',
+    '<div class="modal-header"><div class="modal-hdr-left"><div class="modal-hdr-ico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div><div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 class="modal-title" id="lvFormTitle">Tambah Cuti / Dinas Luar</h3><span class="badge b-navy" id="lvEditBadge" style="display:none">Mode Edit</span></div><p class="modal-sub">Dinas Luar bebas lokasi GPS. Cuti menonaktifkan presensi sementara.</p></div></div><button class="modal-close" onclick="closeLeaveModal()" aria-label="Tutup">&times;</button></div>',
+    '<div class="modal-body"><input type="hidden" id="lvId">',
+    '<div class="form-section"><div class="grid-2">',
+    '<div style="grid-column:1/-1"><label class="field">Pilih Pegawai Terdaftar</label><select id="lvEmpSel" onchange="onSelectLeaveEmp()"><option value="">-- Pilih atau isi NIP manual --</option></select></div>',
+    '<div><label class="field">NIP Pegawai *</label><input type="text" id="lvNip" placeholder="NIP pegawai"></div>',
+    '<div><label class="field">Nama Pegawai *</label><input type="text" id="lvNama" placeholder="Nama lengkap pegawai"></div>',
+    '<div><label class="field">Jenis *</label><select id="lvJenis"><option value="DINAS_LUAR">Dinas Luar (Bebas Lokasi Absen)</option><option value="CUTI">Cuti (Tidak Perlu Absen)</option></select></div>',
+    '<div><label class="field">Status</label><select id="lvStatus"><option value="AKTIF">Aktif</option><option value="BATAL">Dibatalkan</option></select></div>',
+    '<div><label class="field">Tanggal Mulai *</label><input type="date" id="lvStart"></div>',
+    '<div><label class="field">Tanggal Selesai *</label><input type="date" id="lvEnd"></div>',
+    '<div style="grid-column:1/-1"><label class="field">Keterangan / No. SPT / Alasan</label><input type="text" id="lvKet" placeholder="Contoh: Pengamanan Kunker / Cuti Tahunan"></div>',
+    '</div></div></div>',
+    '<div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeLeaveModal()">Batal</button><button type="button" class="btn btn-primary" id="lvSaveBtn" onclick="saveLeave()">Simpan Cuti / Dinas Luar</button></div>',
+    '</div></div>',
+    /* MODAL: UBAH AKUN ADMIN */
+    '<div id="accountModal" class="modal-backdrop" onclick="if(event.target===this)closeAccountModal()"><div class="modal-dialog sm">',
+    '<div class="modal-header"><div class="modal-hdr-left"><div class="modal-hdr-ico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div><div><h3 class="modal-title">Ubah Akun Admin</h3><p class="modal-sub">Perbarui username atau password login.</p></div></div><button class="modal-close" onclick="closeAccountModal()" aria-label="Tutup">&times;</button></div>',
+    '<div class="modal-body"><div id="accErr" class="login-err"></div>',
+    '<div class="login-field"><label class="field">Password Lama</label><input type="password" id="accOldPass" placeholder="Password saat ini"></div>',
+    '<div class="login-field"><label class="field">Username Baru</label><input type="text" id="accNewUser" placeholder="Username baru"></div>',
+    '<div class="login-field" style="margin-bottom:0"><label class="field">Password Baru (min. 6 karakter)</label><input type="password" id="accNewPass" placeholder="Password baru"></div></div>',
+    '<div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeAccountModal()">Tutup</button><button type="button" class="btn btn-primary" onclick="submitChangePassword()">Simpan Perubahan</button></div>',
+    '</div></div>',
     '<script>',
-    'var NEUTRAL_RECORDS=[],API_KEY="",NEEDS_AUTH=' + (needsAuth ? 'true' : 'false') + ',G=function(i){return document.getElementById(i)};',
-    'window.addEventListener("DOMContentLoaded",function(){if(NEEDS_AUTH)G("authModal").style.display="flex";else initPortal();});',
-    'function submitAuth(){API_KEY=G("authKeyInput").value.trim();G("authModal").style.display="none";initPortal();}',
-    'function initPortal(){google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){showToast((res&&res.message)||"Gagal memuat data.",false);if(res&&res.requiresAuth)G("authModal").style.display="flex";return;}G("ssName").textContent="Database: "+res.spreadsheetName;G("fStart").value=res.today;G("fEnd").value=res.today;applyConfigToUi(res.config);populateDivisions(res.divisions||[]);renderReport(res.summary,res.records);}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetInitialData(API_KEY);}',
-    'function applyConfigToUi(cfg){if(!cfg)return;G("officeBadge").textContent=cfg.officeName+" ("+cfg.workStart+"-"+cfg.workEnd+")";G("cfgWorkStart").value=cfg.workStart||"08:00";G("cfgWorkEnd").value=cfg.workEnd||"16:00";G("cfgTolerance").value=cfg.lateToleranceMinutes!=null?cfg.lateToleranceMinutes:15;G("cfgWorkDays").value=cfg.workDays||"Senin - Jumat";G("cfgOfficeName").value=cfg.officeName||"Satuan Polisi Pamong Praja Prov. Sulteng";G("cfgRadius").value=cfg.radiusMeters||100;G("cfgLat").value=cfg.latitude||-0.897553;G("cfgLng").value=cfg.longitude||119.878073;}',
+    'var NEUTRAL_RECORDS=[],EMPLOYEES=[],LEAVES=[],EMP_FILTER="ALL",TODAY_STR="",GLOBAL_CFG={},ADMIN_TOKEN="",ADMIN_USER="",NEEDS_SETUP=' + (needsSetup ? 'true' : 'false') + ',REQ_API_SECRET=' + (reqApiSecret ? 'true' : 'false') + ',SESS_KEY="b_integ_adm_token",G=function(i){return document.getElementById(i)};',
+    'var PAGE_META={laporan:{title:"Overview Presensi",sub:"Pantau kehadiran, tren harian, dan cetak laporan pegawai."},pegawai:{title:"Data Pegawai",sub:"Kelola pegawai, jadwal shift khusus, dan titik pos jaga."},izin:{title:"Cuti & Dinas Luar",sub:"Atur izin cuti dan penugasan dinas luar bebas lokasi."},waktu:{title:"Atur Waktu Absensi",sub:"Konfigurasi jam masuk, jam pulang, dan toleransi kantor."},lokasi:{title:"Lokasi Geofence",sub:"Tentukan koordinat dan radius GPS kantor utama."}};',
+    'window.addEventListener("DOMContentLoaded",function(){try{ADMIN_TOKEN=sessionStorage.getItem(SESS_KEY)||"";}catch(e){}updateLoginModeUi();if(ADMIN_TOKEN){initPortal(true);}else{showLoginScreen("");}});',
+    'document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){closeEmpModal();closeLeaveModal();closeAccountModal();toggleSidebar(false);}});',
+    'function toggleSidebar(open){G("sidebar").classList.toggle("open",!!open);G("sidebarScrim").classList.toggle("open",!!open);}',
+    'function togglePw(id,btn){var el=G(id);if(el.type==="password"){el.type="text";btn.textContent="Tutup";}else{el.type="password";btn.textContent="Lihat";}}',
+    'function setAdminName(name){ADMIN_USER=name||"admin";G("adminUserBadge").textContent=ADMIN_USER;G("sideAvatar").textContent=(ADMIN_USER.charAt(0)||"A").toUpperCase();}',
+    'function updateLoginModeUi(){G("loginTitle").textContent=NEEDS_SETUP?"Aktivasi Akun Admin Pertama":"Login Dashboard Admin";G("loginSub").textContent=NEEDS_SETUP?"Belum ada akun admin terdaftar. Buat username dan password untuk mengamankan Dashboard.":"Masuk dengan akun administrator untuk mengelola laporan, pegawai, lokasi, dan cuti/dinas luar.";G("loginConfirmWrap").style.display=NEEDS_SETUP?"block":"none";G("loginSecretWrap").style.display=(NEEDS_SETUP&&REQ_API_SECRET)?"block":"none";G("loginSubmitBtn").textContent=NEEDS_SETUP?"Buat Akun & Masuk":"Masuk Dashboard";}',
+    'function showLoginScreen(errMsg){G("appShell").style.display="none";G("loginScreen").style.display="flex";updateLoginModeUi();var eb=G("loginErr");if(errMsg){eb.textContent=errMsg;eb.style.display="block";}else{eb.style.display="none";}}',
+    'function submitLoginForm(ev){if(ev)ev.preventDefault();var u=G("loginUser").value.trim(),p=G("loginPass").value,btn=G("loginSubmitBtn");G("loginErr").style.display="none";if(!u||!p){showLoginScreen("Username dan password wajib diisi.");return false;}btn.disabled=true;btn.textContent="Memproses...";if(NEEDS_SETUP){var cf=G("loginPassConfirm").value,ak=G("loginApiSecret").value.trim();google.script.run.withSuccessHandler(function(res){btn.disabled=false;updateLoginModeUi();if(!res||!res.ok){showLoginScreen((res&&res.message)||"Gagal membuat akun admin.");return;}NEEDS_SETUP=false;ADMIN_TOKEN=res.token;setAdminName(res.username);try{sessionStorage.setItem(SESS_KEY,ADMIN_TOKEN);}catch(e){}initPortal(false);}).withFailureHandler(function(err){btn.disabled=false;updateLoginModeUi();showLoginScreen("Error: "+err.message);}).webSetupAdmin({username:u,password:p,confirmPassword:cf,apiKey:ak});}else{google.script.run.withSuccessHandler(function(res){btn.disabled=false;updateLoginModeUi();if(!res||!res.ok){if(res&&res.needsSetup)NEEDS_SETUP=true;showLoginScreen((res&&res.message)||"Login gagal.");return;}ADMIN_TOKEN=res.token;setAdminName(res.username);try{sessionStorage.setItem(SESS_KEY,ADMIN_TOKEN);}catch(e){}G("loginPass").value="";initPortal(false);}).withFailureHandler(function(err){btn.disabled=false;updateLoginModeUi();showLoginScreen("Error: "+err.message);}).webAdminLogin({username:u,password:p});}return false;}',
+    'function logoutAdmin(){var oldTok=ADMIN_TOKEN;ADMIN_TOKEN="";ADMIN_USER="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}if(oldTok){google.script.run.webAdminLogout(oldTok);}G("loginPass").value="";toggleSidebar(false);showLoginScreen("");}',
+    'function openAccountModal(){toggleSidebar(false);G("accErr").style.display="none";G("accOldPass").value="";G("accNewUser").value=ADMIN_USER||"admin";G("accNewPass").value="";G("accountModal").classList.add("open");}',
+    'function closeAccountModal(){G("accountModal").classList.remove("open");}',
+    'function submitChangePassword(){var eb=G("accErr");eb.style.display="none";google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){eb.textContent=(res&&res.message)||"Gagal memperbarui akun.";eb.style.display="block";if(res&&res.requiresAuth)handleSessionExpired();return;}ADMIN_TOKEN=res.token;setAdminName(res.username);try{sessionStorage.setItem(SESS_KEY,ADMIN_TOKEN);}catch(e){}closeAccountModal();showToast(res.message,true);}).withFailureHandler(function(err){eb.textContent="Error: "+err.message;eb.style.display="block";}).webChangeAdminPassword({adminToken:ADMIN_TOKEN,oldPassword:G("accOldPass").value,newUsername:G("accNewUser").value.trim(),newPassword:G("accNewPass").value});}',
+    'function handleSessionExpired(){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}closeEmpModal();closeLeaveModal();closeAccountModal();showLoginScreen("Sesi login Anda telah berakhir. Silakan masuk kembali.");}',
+    'function initPortal(silentFail){google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.needsSetup)NEEDS_SETUP=true;ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}showLoginScreen(silentFail?"":((res&&res.message)||"Silakan login kembali."));return;}G("loginScreen").style.display="none";G("appShell").style.display="block";setAdminName(res.adminUsername||ADMIN_USER||"admin");TODAY_STR=res.today||"";G("ssName").textContent="Halo "+ADMIN_USER+", database: "+res.spreadsheetName;G("fStart").value=res.today;G("fEnd").value=res.today;G("lvStart").value=res.today;G("lvEnd").value=res.today;GLOBAL_CFG=res.config||{};applyConfigToUi(res.config);populateDivisions(res.divisions||[]);renderReport(res.summary,res.records);EMPLOYEES=res.employees||[];renderEmployees();populateLeaveEmpSelect();LEAVES=res.leaves||[];renderLeaves();}).withFailureHandler(function(err){showLoginScreen("Error: "+err.message);}).webGetInitialData({adminToken:ADMIN_TOKEN});}',
+    'function fmtHM(v,fb){var m=String(v||"").match(/\\b(\\d{1,2})[:.](\\d{2})\\b/);if(!m)return fb;return String(Number(m[1])).padStart(2,"0")+":"+m[2];}',
+    'function applyConfigToUi(cfg){if(!cfg)return;GLOBAL_CFG=cfg;var ws=fmtHM(cfg.workStart,"08:00"),we=fmtHM(cfg.workEnd,"16:00");G("officeBadge").textContent=cfg.officeName+" ("+ws+" – "+we+")";G("cfgWorkStart").value=ws;G("cfgWorkEnd").value=we;G("cfgTolerance").value=cfg.lateToleranceMinutes!=null?cfg.lateToleranceMinutes:15;G("cfgWorkDays").value=cfg.workDays||"Senin - Jumat";G("cfgOfficeName").value=cfg.officeName||"Satuan Polisi Pamong Praja Prov. Sulteng";G("cfgRadius").value=cfg.radiusMeters||100;G("cfgLat").value=cfg.latitude||-0.897553;G("cfgLng").value=cfg.longitude||119.878073;}',
     'function populateDivisions(divs){var sel=G("fDiv");sel.innerHTML="<option value=\\"ALL\\">Semua Unit</option>";divs.forEach(function(d){var opt=document.createElement("option");opt.value=d;opt.textContent=d;sel.appendChild(opt);});}',
-    'function switchTab(id,btn){document.querySelectorAll(".panel").forEach(function(p){p.classList.remove("active");});document.querySelectorAll(".tab-btn").forEach(function(b){b.classList.remove("active");});G("tab-"+id).classList.add("active");if(btn)btn.classList.add("active");}',
-    'function loadReport(){var params={apiKey:API_KEY,startDate:G("fStart").value,endDate:G("fEnd").value,divisionFilter:G("fDiv").value,statusFilter:G("fStatus").value,searchQuery:G("fSearch").value};google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){showToast((res&&res.message)||"Gagal memuat laporan",false);return;}renderReport(res.summary,res.records);}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetReport(params);}',
-    'function renderReport(sum,recs){NEUTRAL_RECORDS=recs||[];var s=sum||{totalLogs:0,onTimeCount:0,lateCount:0,outsideRadiusCount:0};G("kTotal").textContent=s.totalLogs;G("kOnTime").textContent=s.onTimeCount;G("kLate").textContent=s.lateCount;G("kOut").textContent=s.outsideRadiusCount;G("reportCountLabel").textContent=NEUTRAL_RECORDS.length+" baris";var tbody=G("reportBody");if(!NEUTRAL_RECORDS.length){tbody.innerHTML="<tr><td colspan=\\"9\\" style=\\"text-align:center;padding:24px;color:var(--muted)\\">Tidak ada data presensi pegawai pada rentang filter ini.</td></tr>";return;}var html="";NEUTRAL_RECORDS.forEach(function(r){var stClass=r.attendanceStatus==="TEPAT_WAKTU"?"b-ok":(r.attendanceStatus==="TERLAMBAT"?"b-late":"b-navy");var radClass=r.insideRadius?"b-ok":"b-out";var radText=Math.round(r.distanceMeters)+"m ("+(r.insideRadius?"Dalam":"Luar")+")";var selfieHtml=r.selfieUrl?"<a href=\\""+esc(r.selfieUrl)+"\\" target=\\"_blank\\"><img class=\\"selfie-thumb\\" src=\\""+esc(r.selfieUrl)+"\\" alt=\\"Selfie\\"></a>":"-";html+="<tr><td class=\\"mono\\">"+esc(r.date)+"</td><td class=\\"mono\\">"+esc(r.nip)+"</td><td><b>"+esc(r.nama)+"</b><br><span style=\\"color:var(--muted);font-size:11px\\">"+esc(r.jabatan)+" • "+esc(r.divisi)+"</span></td><td><span class=\\"badge b-navy\\">"+esc(r.type)+"</span></td><td class=\\"mono\\"><b>"+esc(r.time)+"</b></td><td><span class=\\"badge "+radClass+"\\">"+radText+"</span><div class=\\"mono\\" style=\\"font-size:10.5px;color:var(--muted);margin-top:2px\\">"+Number(r.latitude).toFixed(5)+", "+Number(r.longitude).toFixed(5)+"</div></td><td><span class=\\"badge "+stClass+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></td><td class=\\"selfie-col\\">"+selfieHtml+"</td><td>"+esc(r.note||"-")+"</td></tr>";});tbody.innerHTML=html;}',
-    'function saveSettings(){var payload={apiKey:API_KEY,workStart:G("cfgWorkStart").value,workEnd:G("cfgWorkEnd").value,lateToleranceMinutes:Number(G("cfgTolerance").value||15),workDays:G("cfgWorkDays").value,officeName:G("cfgOfficeName").value.trim()||"Satuan Polisi Pamong Praja Prov. Sulteng",radiusMeters:Number(G("cfgRadius").value||100),latitude:Number(G("cfgLat").value||0),longitude:Number(G("cfgLng").value||0)};google.script.run.withSuccessHandler(function(res){if(res&&res.ok){applyConfigToUi(res.config);showToast(res.message,true);}else{showToast((res&&res.message)||"Gagal menyimpan.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webSaveSettings(payload);}',
+    'function switchTab(id,btn){document.querySelectorAll(".panel").forEach(function(p){p.classList.remove("active");});document.querySelectorAll(".nav-item[data-tab]").forEach(function(b){b.classList.remove("active");});G("tab-"+id).classList.add("active");if(btn)btn.classList.add("active");var meta=PAGE_META[id];if(meta){G("pageTitle").textContent=meta.title;G("ssName").textContent=meta.sub;}G("hdrExportBtn").style.display=id==="laporan"?"inline-flex":"none";G("hdrAddEmpBtn").style.display=id==="pegawai"?"inline-flex":"none";G("hdrAddLeaveBtn").style.display=id==="izin"?"inline-flex":"none";toggleSidebar(false);if(id==="pegawai")renderEmployees();if(id==="izin"){populateLeaveEmpSelect();renderLeaves();}}',
+    /* CUTI & DINAS LUAR */
+    'function populateLeaveEmpSelect(){var sel=G("lvEmpSel");if(!sel)return;sel.innerHTML="<option value=\\"\\">-- Pilih atau isi NIP manual --</option>"+EMPLOYEES.map(function(e){return "<option value=\\""+esc(e.nip)+"\\">"+esc(e.nama)+" ("+esc(e.nip)+")</option>";}).join("");}',
+    'function onSelectLeaveEmp(){var nip=G("lvEmpSel").value;if(!nip)return;for(var i=0;i<EMPLOYEES.length;i++){if(EMPLOYEES[i].nip===nip){G("lvNip").value=EMPLOYEES[i].nip;G("lvNama").value=EMPLOYEES[i].nama;break;}}}',
+    'function openLeaveModal(){resetLeaveForm();populateLeaveEmpSelect();G("leaveModal").classList.add("open");}',
+    'function closeLeaveModal(){G("leaveModal").classList.remove("open");}',
+    'function loadLeaves(){google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat data",false);return;}LEAVES=res.leaves||[];renderLeaves();}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetLeaves({adminToken:ADMIN_TOKEN});}',
+    'function renderLeaves(){var total=LEAVES.length,actToday=0,dl=0,cu=0;LEAVES.forEach(function(l){if(l.status==="AKTIF"&&TODAY_STR&&TODAY_STR>=l.mulai&&TODAY_STR<=l.selesai)actToday++;if(l.jenis==="DINAS_LUAR")dl++;else if(l.jenis==="CUTI")cu++;});G("lkTotal").textContent=total;G("lkToday").textContent=actToday;G("lkDL").textContent=dl;G("lkCuti").textContent=cu;var fj=G("lvFilterJenis").value,q=(G("lvSearch").value||"").toLowerCase().trim();var list=LEAVES.filter(function(l){if(fj!=="ALL"&&l.jenis!==fj)return false;if(q&&(l.nip+" "+l.nama+" "+l.keterangan).toLowerCase().indexOf(q)===-1)return false;return true;});G("lvCountLabel").textContent=list.length+" data";var tb=G("lvBody");if(!list.length){tb.innerHTML="<tr><td colspan=\\"6\\"><div class=\\"empty-state\\"><div class=\\"empty-ico\\"><svg class=\\"ico\\" viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"3\\" y=\\"4\\" width=\\"18\\" height=\\"18\\" rx=\\"2\\"/><line x1=\\"16\\" y1=\\"2\\" x2=\\"16\\" y2=\\"6\\"/><line x1=\\"8\\" y1=\\"2\\" x2=\\"8\\" y2=\\"6\\"/></svg></div><div style=\\"font-weight:700;color:var(--text)\\">Belum ada pengaturan cuti atau dinas luar</div><div style=\\"font-size:12px;margin-top:4px\\">Klik tombol Tambah Cuti / DL untuk membuat jadwal baru.</div></div></td></tr>";return;}tb.innerHTML=list.map(function(l){var jb=l.jenis==="DINAS_LUAR"?"<span class=\\"badge b-ok\\">DINAS LUAR</span>":"<span class=\\"badge b-late\\">CUTI</span>";var activeToday=l.status==="AKTIF"&&TODAY_STR&&TODAY_STR>=l.mulai&&TODAY_STR<=l.selesai;var st=l.status!=="AKTIF"?"<span class=\\"badge b-out\\">Dibatalkan</span>":(activeToday?"<span class=\\"badge b-ok\\">Aktif Hari Ini</span>":"<span class=\\"badge b-navy\\">Terjadwal</span>");var lid=esc(l.id).replace(/\'/g,"&#39;");var init=(String(l.nama||"P").trim().charAt(0)||"P").toUpperCase();return "<tr><td><div class=\\"emp-cell\\"><div class=\\"emp-av\\">"+init+"</div><div><b style=\\"color:var(--text)\\">"+esc(l.nama)+"</b><div class=\\"mono\\" style=\\"font-size:11px;color:var(--muted)\\">"+esc(l.nip)+"</div></div></div></td><td>"+jb+"</td><td class=\\"mono\\" style=\\"font-size:12px\\">"+esc(l.mulai)+" s/d "+esc(l.selesai)+"</td><td>"+esc(l.keterangan||"-")+"</td><td>"+st+"</td><td style=\\"text-align:right\\"><div style=\\"display:inline-flex;gap:6px\\"><button class=\\"btn btn-outline btn-sm\\" data-id=\\""+lid+"\\" onclick=\\"editLeave(this.getAttribute(\'data-id\'))\\">Edit</button><button class=\\"btn btn-danger btn-sm\\" data-id=\\""+lid+"\\" onclick=\\"removeLeave(this.getAttribute(\'data-id\'))\\">Hapus</button></div></td></tr>";}).join("");}',
+    'function editLeave(id){var l=null;for(var i=0;i<LEAVES.length;i++){if(LEAVES[i].id===id){l=LEAVES[i];break;}}if(!l)return;populateLeaveEmpSelect();G("lvId").value=l.id;G("lvNip").value=l.nip;G("lvNama").value=l.nama;G("lvJenis").value=l.jenis;G("lvStart").value=l.mulai;G("lvEnd").value=l.selesai;G("lvKet").value=l.keterangan||"";G("lvStatus").value=l.status||"AKTIF";G("lvEmpSel").value=l.nip;G("lvFormTitle").textContent="Edit: "+l.nama;G("lvEditBadge").style.display="inline-flex";G("lvSaveBtn").textContent="Perbarui Pengaturan";G("leaveModal").classList.add("open");}',
+    'function resetLeaveForm(){G("lvId").value="";G("lvEmpSel").value="";G("lvNip").value="";G("lvNama").value="";G("lvJenis").value="DINAS_LUAR";G("lvStart").value=TODAY_STR;G("lvEnd").value=TODAY_STR;G("lvKet").value="";G("lvStatus").value="AKTIF";G("lvFormTitle").textContent="Tambah Cuti / Dinas Luar";G("lvEditBadge").style.display="none";G("lvSaveBtn").textContent="Simpan Cuti / Dinas Luar";}',
+    'function saveLeave(){var payload={adminToken:ADMIN_TOKEN,id:G("lvId").value.trim(),nip:G("lvNip").value.trim(),nama:G("lvNama").value.trim(),jenis:G("lvJenis").value,mulai:G("lvStart").value,selesai:G("lvEnd").value,keterangan:G("lvKet").value.trim(),status:G("lvStatus").value};var b=G("lvSaveBtn");b.disabled=true;google.script.run.withSuccessHandler(function(res){b.disabled=false;if(res&&res.ok){LEAVES=res.leaves||[];renderLeaves();closeLeaveModal();resetLeaveForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan.",false);}}).withFailureHandler(function(err){b.disabled=false;showToast("Error: "+err.message,false);}).webSaveLeave(payload);}',
+    'function removeLeave(id){if(!confirm("Hapus pengaturan cuti/dinas luar ini?"))return;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){LEAVES=res.leaves||[];renderLeaves();if(G("lvId").value===id)resetLeaveForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menghapus.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webDeleteLeave({adminToken:ADMIN_TOKEN,id:id});}',
+    /* DATA PEGAWAI (MODAL WORKFLOW) */
+    'function setEmpFilter(f,btn){EMP_FILTER=f;document.querySelectorAll("#empFilterPills .pill-btn").forEach(function(b){b.classList.remove("active");});if(btn)btn.classList.add("active");renderEmployees();}',
+    'function openEmpModal(){resetEmpForm();G("empModal").classList.add("open");setTimeout(function(){G("empNip").focus();},80);}',
+    'function closeEmpModal(){G("empModal").classList.remove("open");}',
+    'function loadEmployees(){google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat pegawai",false);return;}EMPLOYEES=res.employees||[];renderEmployees();}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetEmployees({adminToken:ADMIN_TOKEN});}',
+    'function renderEmployees(){var tot=EMPLOYEES.length,act=0,cl=0,cs=0;EMPLOYEES.forEach(function(e){if(e.aktif)act++;if(e.hasCustomLocation)cl++;if(e.hasCustomShift)cs++;});G("ekTotal").textContent=tot;G("ekActive").textContent=act;G("ekCustomLoc").textContent=cl;G("ekCustomShift").textContent=cs;var q=(G("empSearch").value||"").toLowerCase().trim();var list=EMPLOYEES.filter(function(e){if(EMP_FILTER==="AKTIF"&&!e.aktif)return false;if(EMP_FILTER==="LOC"&&!e.hasCustomLocation)return false;if(EMP_FILTER==="SHIFT"&&!e.hasCustomShift)return false;if(!q)return true;return (e.nip+" "+e.nama+" "+e.jabatan+" "+e.divisi+" "+e.effectiveOfficeName).toLowerCase().indexOf(q)!==-1;});G("empCountLabel").textContent=list.length+" pegawai";var tb=G("empBody");if(!list.length){tb.innerHTML="<tr><td colspan=\\"5\\"><div class=\\"empty-state\\"><div class=\\"empty-ico\\"><svg class=\\"ico\\" viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><path d=\\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\\"/><circle cx=\\"9\\" cy=\\"7\\" r=\\"4\\"/></svg></div><div style=\\"font-weight:700;color:var(--text)\\">"+(tot?"Tidak ada pegawai sesuai filter":"Belum ada data pegawai")+"</div><div style=\\"font-size:12px;margin:4px 0 12px\\">"+(tot?"Ubah kata kunci pencarian atau pilih filter lain.":"Klik Tambah Data Pegawai untuk mendaftarkan pegawai & pos jaga.")+"</div>"+(tot?"":"<button class=\\"btn btn-primary btn-sm\\" onclick=\\"openEmpModal()\\">+ Tambah Data Pegawai</button>")+"</div></td></tr>";return;}tb.innerHTML=list.map(function(e){var ws=fmtHM(e.effectiveShiftStart,fmtHM(GLOBAL_CFG.workStart,"08:00"));var we=fmtHM(e.effectiveShiftEnd,fmtHM(GLOBAL_CFG.workEnd,"16:00"));var shBadge=e.hasCustomShift?"<span class=\\"badge b-late\\">Khusus</span>":"<span class=\\"badge b-navy\\">Default</span>";var lcBadge=e.hasCustomLocation?"<span class=\\"badge b-late\\">Khusus</span>":"<span class=\\"badge b-navy\\">Kantor</span>";var mapLink=(e.hasCustomLocation&&e.latitude!=null)?" <a href=\\"https://maps.google.com/?q="+e.latitude+","+e.longitude+"\\" target=\\"_blank\\" style=\\"font-size:11px;color:var(--navy-mid);font-weight:700;text-decoration:none\\">Maps &nearr;</a>":"";var stBadge=e.aktif?"<span class=\\"badge b-ok\\">Aktif</span>":"<span class=\\"badge b-out\\">Nonaktif</span>";var en=esc(e.nip).replace(/\'/g,"&#39;");var init=(String(e.nama||"P").trim().charAt(0)||"P").toUpperCase();return "<tr><td><div class=\\"emp-cell\\"><div class=\\"emp-av"+(e.aktif?"":" off")+"\\">"+init+"</div><div><b style=\\"color:var(--text)\\">"+esc(e.nama)+"</b><div class=\\"mono\\" style=\\"font-size:11px;color:var(--muted)\\">"+esc(e.nip)+"</div><div style=\\"font-size:11.5px;color:var(--muted)\\">"+esc(e.jabatan)+" • "+esc(e.divisi)+"</div></div></div></td><td><div class=\\"mono\\" style=\\"font-weight:700;margin-bottom:3px\\">"+ws+" – "+we+"</div>"+shBadge+(e.lateToleranceMinutes!=null?" <span style=\\"font-size:10.5px;color:var(--muted)\\">tol "+e.lateToleranceMinutes+"m</span>":"")+"</td><td><b style=\\"color:var(--text)\\">"+esc(e.effectiveOfficeName)+"</b><div style=\\"font-size:11.5px;color:var(--muted);margin-top:2px\\">Radius "+e.effectiveRadius+"m "+lcBadge+mapLink+"</div></td><td>"+stBadge+"</td><td style=\\"text-align:right\\"><div style=\\"display:inline-flex;gap:6px\\"><button class=\\"btn btn-outline btn-sm\\" data-nip=\\""+en+"\\" onclick=\\"editEmployee(this.getAttribute(\'data-nip\'))\\">Edit</button><button class=\\"btn btn-danger btn-sm\\" data-nip=\\""+en+"\\" onclick=\\"removeEmployee(this.getAttribute(\'data-nip\'))\\">Hapus</button></div></td></tr>";}).join("");}',
+    'function editEmployee(nip){var e=null;for(var i=0;i<EMPLOYEES.length;i++){if(EMPLOYEES[i].nip===nip){e=EMPLOYEES[i];break;}}if(!e)return;G("empOrigNip").value=e.nip;G("empNip").value=e.nip;G("empNama").value=e.nama;G("empJabatan").value=e.jabatan==="-"?"":e.jabatan;G("empDivisi").value=e.divisi==="-"?"":e.divisi;G("empAktif").value=e.aktif?"YA":"TIDAK";G("empStart").value=e.shiftStart?fmtHM(e.shiftStart,""):"";G("empEnd").value=e.shiftEnd?fmtHM(e.shiftEnd,""):"";G("empTol").value=e.lateToleranceMinutes!=null?e.lateToleranceMinutes:"";G("empDays").value=e.workDays||"";G("empOfficeName").value=e.officeName||"";G("empRadius").value=e.radiusMeters!=null?e.radiusMeters:"";G("empLat").value=e.latitude!=null?e.latitude:"";G("empLng").value=e.longitude!=null?e.longitude:"";G("empFormTitle").textContent="Edit Data Pegawai: "+e.nama;G("empEditBadge").style.display="inline-flex";G("empSaveBtn").textContent="Perbarui Data Pegawai";G("empModal").classList.add("open");}',
+    'function resetEmpForm(){G("empOrigNip").value="";G("empNip").value="";G("empNama").value="";G("empJabatan").value="";G("empDivisi").value="";G("empAktif").value="YA";G("empStart").value="";G("empEnd").value="";G("empTol").value="";G("empDays").value="";G("empOfficeName").value="";G("empRadius").value="";G("empLat").value="";G("empLng").value="";G("empFormTitle").textContent="Tambah Data Pegawai";G("empEditBadge").style.display="none";G("empSaveBtn").textContent="Simpan Data Pegawai";}',
+    'function saveEmployee(){var payload={adminToken:ADMIN_TOKEN,originalNip:G("empOrigNip").value.trim(),nip:G("empNip").value.trim(),nama:G("empNama").value.trim(),jabatan:G("empJabatan").value.trim(),divisi:G("empDivisi").value.trim(),aktif:G("empAktif").value,shiftStart:G("empStart").value,shiftEnd:G("empEnd").value,lateToleranceMinutes:G("empTol").value,workDays:G("empDays").value,officeName:G("empOfficeName").value.trim(),radiusMeters:G("empRadius").value,latitude:G("empLat").value.trim(),longitude:G("empLng").value.trim()};var b=G("empSaveBtn");b.disabled=true;google.script.run.withSuccessHandler(function(res){b.disabled=false;if(res&&res.ok){EMPLOYEES=res.employees||[];renderEmployees();closeEmpModal();resetEmpForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan data pegawai.",false);}}).withFailureHandler(function(err){b.disabled=false;showToast("Error: "+err.message,false);}).webSaveEmployee(payload);}',
+    'function removeEmployee(nip){if(!confirm("Hapus data pegawai NIP "+nip+"? Riwayat presensi tetap tersimpan."))return;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){EMPLOYEES=res.employees||[];renderEmployees();if(G("empOrigNip").value===nip)resetEmpForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menghapus pegawai.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webDeleteEmployee({adminToken:ADMIN_TOKEN,nip:nip});}',
+    'function useEmpBrowserGps(){if(!navigator.geolocation){showToast("Browser tidak mendukung Geolocation.",false);return;}navigator.geolocation.getCurrentPosition(function(pos){G("empLat").value=pos.coords.latitude.toFixed(6);G("empLng").value=pos.coords.longitude.toFixed(6);showToast("Koordinat GPS saat ini diisi ke form pegawai.",true);},function(err){showToast("Gagal mengambil GPS: "+err.message,false);},{enableHighAccuracy:true});}',
+    'function copyGlobalLocationToEmp(){G("empOfficeName").value=GLOBAL_CFG.officeName||"";G("empRadius").value=GLOBAL_CFG.radiusMeters||100;G("empLat").value=GLOBAL_CFG.latitude!=null?GLOBAL_CFG.latitude:"";G("empLng").value=GLOBAL_CFG.longitude!=null?GLOBAL_CFG.longitude:"";showToast("Lokasi kantor utama disalin ke form pegawai.",true);}',
+    'function previewEmpMap(){var la=G("empLat").value.trim(),lo=G("empLng").value.trim();if(!la||!lo){showToast("Isi latitude & longitude terlebih dahulu.",false);return;}window.open("https://maps.google.com/?q="+la+","+lo,"_blank");}',
+    /* LAPORAN & CHARTS */
+    'function renderCharts(s,recs){var ot=Number(s.onTimeCount||0),lt=Number(s.lateCount||0),ou=Number(s.outsideRadiusCount||0),tot=Math.max(ot+lt+ou,0);var dl=0;recs.forEach(function(r){if(r.attendanceStatus==="DINAS_LUAR")dl++;});var dTot=ot+lt+dl+ou;var dw=G("distChartWrap");if(dw){if(!dTot){dw.innerHTML="<div style=\\"text-align:center;color:var(--muted);font-size:12.5px;padding:24px 0\\">Belum ada data kehadiran pada rentang ini.</div>";}else{var r=54,circ=2*Math.PI*r,segs=[{lbl:"Tepat Waktu",val:ot,col:"#10B981"},{lbl:"Terlambat",val:lt,col:"#F59E0B"},{lbl:"Dinas Luar",val:dl,col:"#4F5AE8"},{lbl:"Luar Radius",val:ou,col:"#EF4444"}];var off=0,arcs="";segs.forEach(function(sg){if(!sg.val)return;var len=(sg.val/dTot)*circ;arcs+="<circle cx=\\"70\\" cy=\\"70\\" r=\\""+r+"\\" fill=\\"none\\" stroke=\\""+sg.col+"\\" stroke-width=\\"16\\" stroke-dasharray=\\""+len.toFixed(2)+" "+circ.toFixed(2)+"\\" stroke-dashoffset=\\""+(-off).toFixed(2)+"\\" transform=\\"rotate(-90 70 70)\\"/>";off+=len;});var leg=segs.map(function(sg){return "<div style=\\"display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:12px;margin-bottom:6px\\"><span><i class=\\"leg-dot\\" style=\\"background:"+sg.col+"\\"></i>"+sg.lbl+"</span><b>"+sg.val+"</b></div>";}).join("");dw.innerHTML="<svg width=\\"140\\" height=\\"140\\" viewBox=\\"0 0 140 140\\"><circle cx=\\"70\\" cy=\\"70\\" r=\\""+r+"\\" fill=\\"none\\" stroke=\\"#EEF2F6\\" stroke-width=\\"16\\"/>"+arcs+"<text x=\\"70\\" y=\\"67\\" text-anchor=\\"middle\\" font-size=\\"22\\" font-weight=\\"800\\" fill=\\"#0F172A\\">"+tot+"</text><text x=\\"70\\" y=\\"84\\" text-anchor=\\"middle\\" font-size=\\"10\\" font-weight=\\"700\\" fill=\\"#64748B\\">TOTAL</text></svg><div style=\\"min-width:130px\\">"+leg+"</div>";}}var tw=G("trendChartWrap");if(tw){var byDay={};recs.forEach(function(r){var d=String(r.date||"").slice(0,10);if(!d)return;if(!byDay[d])byDay[d]={ok:0,lt:0,ot:0};if(r.attendanceStatus==="TEPAT_WAKTU")byDay[d].ok++;else if(r.attendanceStatus==="TERLAMBAT")byDay[d].lt++;else byDay[d].ot++;});var keys=Object.keys(byDay).sort().slice(-7);if(!keys.length){var flat="<svg viewBox=\\"0 0 460 155\\" style=\\"width:100%;height:155px\\"><line x1=\\"34\\" y1=\\"20\\" x2=\\"444\\" y2=\\"20\\" stroke=\\"#EDF1F7\\"/><line x1=\\"34\\" y1=\\"60\\" x2=\\"444\\" y2=\\"60\\" stroke=\\"#EDF1F7\\"/><line x1=\\"34\\" y1=\\"100\\" x2=\\"444\\" y2=\\"100\\" stroke=\\"#EDF1F7\\"/><line x1=\\"34\\" y1=\\"126\\" x2=\\"444\\" y2=\\"126\\" stroke=\\"#10B981\\" stroke-width=\\"2.2\\"/><text x=\\"24\\" y=\\"130\\" text-anchor=\\"end\\" font-size=\\"10\\" fill=\\"#94A3B8\\">0</text><text x=\\"240\\" y=\\"78\\" text-anchor=\\"middle\\" font-size=\\"11.5\\" fill=\\"#94A3B8\\" font-weight=\\"600\\">Belum ada catatan pada periode filter</text></svg>";tw.innerHTML=flat;}else{var mx=1;keys.forEach(function(k){mx=Math.max(mx,byDay[k].ok,byDay[k].lt,byDay[k].ot);});var W=460,H=155,px=38,py=16,pw=W-px-18,ph=H-py-32;var step=keys.length>1?pw/(keys.length-1):0;function mkLine(prop,col){var pts=[],dots="";keys.forEach(function(k,i){var x=keys.length>1?(px+i*step):(px+pw/2);var y=py+ph-(byDay[k][prop]/mx)*ph;pts.push(x.toFixed(1)+","+y.toFixed(1));dots+="<circle cx=\\""+x.toFixed(1)+"\\" cy=\\""+y.toFixed(1)+"\\" r=\\"3.5\\" fill=\\"#fff\\" stroke=\\""+col+"\\" stroke-width=\\"2\\"/>";});return (keys.length>1?"<polyline fill=\\"none\\" stroke=\\""+col+"\\" stroke-width=\\"2.4\\" stroke-linejoin=\\"round\\" points=\\""+pts.join(" ")+"\\"/>":"")+dots;}var xLbl="",grid="";for(var gi=0;gi<=3;gi++){var gy=py+(ph/3)*gi,gv=Math.round(mx-(mx/3)*gi);grid+="<line x1=\\""+px+"\\" y1=\\""+gy.toFixed(1)+"\\" x2=\\""+(W-18)+"\\" y2=\\""+gy.toFixed(1)+"\\" stroke=\\"#EDF1F7\\"/><text x=\\""+(px-8)+"\\" y=\\""+(gy+3.5).toFixed(1)+"\\" text-anchor=\\"end\\" font-size=\\"10\\" fill=\\"#94A3B8\\">"+gv+"</text>";}keys.forEach(function(k,i){var x=keys.length>1?(px+i*step):(px+pw/2);xLbl+="<text x=\\""+x.toFixed(1)+"\\" y=\\""+(H-8)+"\\" text-anchor=\\"middle\\" font-size=\\"10\\" fill=\\"#64748B\\">"+k.slice(5)+"</text>";});tw.innerHTML="<svg viewBox=\\"0 0 "+W+" "+H+"\\" style=\\"width:100%;height:155px\\">"+grid+mkLine("ot","#4F5AE8")+mkLine("lt","#F59E0B")+mkLine("ok","#10B981")+xLbl+"</svg>";}}}',
+    'function loadReport(){var params={adminToken:ADMIN_TOKEN,startDate:G("fStart").value,endDate:G("fEnd").value,divisionFilter:G("fDiv").value,statusFilter:G("fStatus").value,searchQuery:G("fSearch").value};google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat laporan",false);return;}renderReport(res.summary,res.records);}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetReport(params);}',
+    'function renderReport(sum,recs){NEUTRAL_RECORDS=recs||[];var s=sum||{totalLogs:0,onTimeCount:0,lateCount:0,outsideRadiusCount:0};G("kTotal").textContent=s.totalLogs;G("kOnTime").textContent=s.onTimeCount;G("kLate").textContent=s.lateCount;G("kOut").textContent=s.outsideRadiusCount;G("reportCountLabel").textContent=NEUTRAL_RECORDS.length+" baris";renderCharts(s,NEUTRAL_RECORDS);var tbody=G("reportBody");if(!NEUTRAL_RECORDS.length){tbody.innerHTML="<tr><td colspan=\\"9\\" style=\\"text-align:center;padding:28px;color:var(--muted)\\">Tidak ada data presensi pegawai pada rentang filter ini.</td></tr>";return;}var html="";NEUTRAL_RECORDS.forEach(function(r){var isDL=r.attendanceStatus==="DINAS_LUAR";var stClass=(r.attendanceStatus==="TEPAT_WAKTU"||isDL)?"b-ok":(r.attendanceStatus==="TERLAMBAT"?"b-late":"b-navy");var radClass=r.insideRadius?"b-ok":"b-out";var radText=isDL?"Dinas Luar (Bebas Lokasi)":(Math.round(r.distanceMeters)+"m ("+(r.insideRadius?"Dalam":"Luar")+")");var selfieHtml=r.selfieUrl?"<a href=\\""+esc(r.selfieUrl)+"\\" target=\\"_blank\\"><img class=\\"selfie-thumb\\" src=\\""+esc(r.selfieUrl)+"\\" alt=\\"Selfie\\"></a>":"-";html+="<tr><td class=\\"mono\\">"+esc(r.date)+"</td><td class=\\"mono\\">"+esc(r.nip)+"</td><td><b>"+esc(r.nama)+"</b><br><span style=\\"color:var(--muted);font-size:11px\\">"+esc(r.jabatan)+" • "+esc(r.divisi)+"</span></td><td><span class=\\"badge b-navy\\">"+esc(r.type)+"</span></td><td class=\\"mono\\"><b>"+esc(r.time)+"</b></td><td><span class=\\"badge "+radClass+"\\">"+radText+"</span><div class=\\"mono\\" style=\\"font-size:10.5px;color:var(--muted);margin-top:2px\\">"+Number(r.latitude).toFixed(5)+", "+Number(r.longitude).toFixed(5)+"</div></td><td><span class=\\"badge "+stClass+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></td><td class=\\"selfie-col\\">"+selfieHtml+"</td><td>"+esc(r.note||"-")+"</td></tr>";});tbody.innerHTML=html;}',
+    'function saveSettings(){var payload={adminToken:ADMIN_TOKEN,workStart:G("cfgWorkStart").value,workEnd:G("cfgWorkEnd").value,lateToleranceMinutes:Number(G("cfgTolerance").value||15),workDays:G("cfgWorkDays").value,officeName:G("cfgOfficeName").value.trim()||"Satuan Polisi Pamong Praja Prov. Sulteng",radiusMeters:Number(G("cfgRadius").value||100),latitude:Number(G("cfgLat").value||0),longitude:Number(G("cfgLng").value||0)};google.script.run.withSuccessHandler(function(res){if(res&&res.ok){applyConfigToUi(res.config);showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webSaveSettings(payload);}',
     'function useBrowserGps(){if(!navigator.geolocation){showToast("Browser tidak mendukung Geolocation.",false);return;}navigator.geolocation.getCurrentPosition(function(pos){G("cfgLat").value=pos.coords.latitude.toFixed(6);G("cfgLng").value=pos.coords.longitude.toFixed(6);showToast("Koordinat GPS browser diisi. Klik Simpan Lokasi untuk menerapkan.",true);},function(err){showToast("Gagal mengambil GPS: "+err.message,false);},{enableHighAccuracy:true});}',
     'function openGoogleMapsPreview(){window.open("https://maps.google.com/?q="+G("cfgLat").value+","+G("cfgLng").value,"_blank");}',
     'function printReport(){var sDate=G("fStart").value,eDate=G("fEnd").value,office=G("cfgOfficeName").value||"Satuan Polisi Pamong Praja Prov. Sulteng";G("printTitle").textContent="LAPORAN KEHADIRAN PEGAWAI • "+office.toUpperCase();G("printMeta").textContent="Periode: "+sDate+" s/d "+eDate+" | Dicetak: "+new Date().toLocaleString("id-ID");window.print();}',
@@ -844,7 +1885,7 @@ function buildPegawaiHtml_() {
     '<div class="card" style="display:flex;align-items:center;gap:12px"><div id="pAv" style="width:46px;height:46px;border-radius:12px;background:var(--nc);color:var(--nv);display:flex;align-items:center;justify-content:center;font-weight:800">PE</div><div style="flex:1;min-width:0"><div id="pNm" style="font-weight:800;font-size:15px">Pegawai Satpol PP</div><div id="pNp" class="mono" style="font-size:11.5px;color:var(--mu)">NIP. 198501012010011001</div><div id="pDv" style="font-size:11px;color:var(--mu)">Satpol PP Prov. Sulteng</div></div></div>',
     '<div class="hero">',
     '<div style="display:flex;justify-content:space-between;align-items:center"><span id="dStat" style="font-size:10.5px;font-weight:800;background:rgba(255,255,255,.15);padding:5px 10px;border-radius:99px">SIAP DINAS</span><span id="clk" class="mono" style="font-weight:700;font-size:14px">--:--:-- WITA</span></div>',
-    '<div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div id="shf" style="font-weight:800;font-size:16px">08:00 – 16:00</div><div style="font-size:10px;font-weight:800;color:var(--gd);letter-spacing:.7px">#BERANI • BERINTEGRITAS</div></div><span id="dt" style="font-size:10.5px;background:rgba(255,255,255,.12);padding:3px 8px;border-radius:7px">-- ---</span></div>',
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div class="mono" style="font-weight:700;font-size:17px;letter-spacing:.3px;white-space:nowrap"><span id="shf">08:00 – 16:00</span> <span style="font-size:10.5px;opacity:.68;font-family:inherit;font-weight:600">WITA</span></div><div style="font-size:10px;font-weight:800;color:var(--gd);letter-spacing:.75px;margin-top:2px">#BERANI • BERINTEGRITAS</div></div><span id="dt" style="font-size:10.5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.15);padding:4px 9px;border-radius:8px;white-space:nowrap">-- ---</span></div>',
     '<div class="geo-box" onclick="scanGps()"><div id="ofc" style="font-weight:800;font-size:12px">SATUAN POLISI PAMONG PRAJA PROV. SULTENG</div><div id="radInfo" style="font-size:10.5px;opacity:.8">Radius 100m • Ketuk segarkan GPS</div><div id="gpsTxt" style="font-size:11px;font-weight:700;color:var(--gd);margin-top:2px">Memindai lokasi GPS...</div></div>',
     '<div class="arc"><svg width="146" height="112" viewBox="0 0 152 120"><path d="M24.9 97 A59 59 0 1 1 127.1 97" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="9" stroke-linecap="round"/><path id="arcP" d="M24.9 97 A59 59 0 1 1 127.1 97" fill="none" stroke="#EAB308" stroke-width="9" stroke-linecap="round" stroke-dasharray="247.1" stroke-dashoffset="247.1"/></svg><div style="position:absolute;inset:0;padding-top:14px;display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:9.5px;color:var(--gd);font-weight:800;letter-spacing:.8px">KEHADIRAN</span><b id="pct" class="mono" style="font-size:29px">0%</b><span style="font-size:9.5px;opacity:.8">BULAN INI</span></div></div>',
     '<div class="slots"><div><div style="opacity:.8">Masuk</div><b id="tIn" class="mono" style="font-size:14px">--:--</b></div><div><div style="opacity:.8">Pulang</div><b id="tOut" class="mono" style="font-size:14px">--:--</b></div><div><div style="opacity:.8">Jarak GPS</div><b id="tDst" class="mono" style="font-size:14px">--</b></div></div>',
@@ -881,18 +1922,19 @@ function buildPegawaiHtml_() {
     'function tick(){var d=new Date(),ms=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];G("clk").textContent=d.toTimeString().slice(0,8)+" WITA";G("dt").textContent=d.getDate()+" "+ms[d.getMonth()]+" "+d.getFullYear();}',
     'function go(v){document.querySelectorAll(".view").forEach(function(e){e.classList.remove("active")});document.querySelectorAll(".nav button").forEach(function(b){b.classList.remove("active")});G("v-"+v).classList.add("active");document.querySelector(".nav button[data-v="+v+"]").classList.add("active");if(v==="riwayat")loadHist();}',
     'function renderProf(){G("pAv").textContent=(prof.nama||"PE").slice(0,2).toUpperCase();G("pNm").textContent=prof.nama;G("pNp").textContent="NIP. "+prof.nip;G("pDv").textContent=prof.jabatan+" • "+prof.divisi;G("iNip").value=prof.nip;G("iNama").value=prof.nama;G("iJab").value=prof.jabatan;G("iDiv").value=prof.divisi;}',
-    'function saveProf(){prof={nip:G("iNip").value.trim()||"198501012010011001",nama:G("iNama").value.trim()||"Pegawai",jabatan:G("iJab").value.trim()||"Polisi Pamong Praja",divisi:G("iDiv").value.trim()||"Satpol PP Prov. Sulteng"};localStorage.setItem(KEY,JSON.stringify(prof));renderProf();loadHist();msg("Profil disimpan.");}',
-    'function loadCfg(){google.script.run.withSuccessHandler(function(res){if(res&&res.ok&&res.officeConfig){cfg=res.officeConfig;G("ofc").textContent=cfg.officeName.toUpperCase();G("shf").textContent=cfg.workStart+" – "+cfg.workEnd;G("radInfo").textContent="Radius "+cfg.radiusMeters+"m • Ketuk segarkan GPS";if(gps)calcDist();}loadHist();}).webGetPegawaiConfig(API_KEY);}',
+    'function saveProf(){prof={nip:G("iNip").value.trim()||"198501012010011001",nama:G("iNama").value.trim()||"Pegawai",jabatan:G("iJab").value.trim()||"Polisi Pamong Praja",divisi:G("iDiv").value.trim()||"Satpol PP Prov. Sulteng"};localStorage.setItem(KEY,JSON.stringify(prof));renderProf();loadCfg();msg("Profil disimpan & jadwal disinkronkan.");}',
+    'function fmtHM(v,fb){var m=String(v||"").match(/\\b(\\d{1,2})[:.](\\d{2})\\b/);if(!m)return fb;return String(Number(m[1])).padStart(2,"0")+":"+m[2];}',
+    'function loadCfg(){google.script.run.withSuccessHandler(function(res){if(res&&res.ok&&res.officeConfig){cfg=res.officeConfig;cfg.workStart=fmtHM(cfg.workStart,"08:00");cfg.workEnd=fmtHM(cfg.workEnd,"16:00");G("ofc").textContent=cfg.isOnLeave?"SEDANG CUTI":(cfg.allowAnyLocation?"DINAS LUAR • BEBAS LOKASI":cfg.officeName.toUpperCase());G("shf").textContent=cfg.workStart+" – "+cfg.workEnd;G("radInfo").textContent=cfg.isOnLeave?("Periode "+cfg.assignmentStart+" s/d "+cfg.assignmentEnd+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")):(cfg.allowAnyLocation?("Dinas Luar"+(cfg.assignmentNote?" • "+cfg.assignmentNote:"")+" • Bebas lokasi GPS"):("Radius "+cfg.radiusMeters+"m"+(cfg.isCustomLocation?" • Lokasi Khusus":"")+" • Ketuk segarkan GPS"));if(gps)calcDist();else if(cfg.isOnLeave){G("ctaBtn").disabled=true;G("ctaBtn").textContent="Sedang Cuti (Tidak Perlu Absen)";}}loadHist();}).webGetPegawaiConfig(API_KEY,prof.nip);}',
     'function loadHist(){google.script.run.withSuccessHandler(function(res){if(res&&res.ok){recs=res.records||[];renderHist();}}).webGetPegawaiHistory({apiKey:API_KEY,nip:prof.nip});}',
     'function localDate(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}',
-    'function renderHist(){var td=localDate(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});G("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";G("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";G("dStat").textContent=tIn&&tOut?"SELESAI":tIn?"BERTUGAS":"SIAP DINAS";aType=tIn?"PULANG":"MASUK";var btn=G("ctaBtn");btn.textContent=tIn?(tOut?"Presensi Ulang (Selfie & GPS)":"Check-Out Pulang (Selfie & GPS)"):"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-em":"btn-nv");var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);var p=Math.min(100,Math.round(dc*100/wd));G("pct").textContent=p+"%";G("arcP").style.strokeDashoffset=String(247.1-(p/100)*247.1);G("rFoot").textContent=p+"% ("+dc+"/"+wd+" hari)";var el=G("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--mu)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=r.attendanceStatus==="TEPAT_WAKTU"?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--mu)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.insideRadius?"Dalam":"Luar")+")</div></div>";}).join("");}',
+    'function renderHist(){var td=localDate(),tIn=null,tOut=null;recs.forEach(function(r){if(r.date===td&&r.type==="MASUK"&&!tIn)tIn=r;if(r.date===td&&r.type==="PULANG"&&!tOut)tOut=r;});G("tIn").textContent=tIn?tIn.time.slice(0,5):"--:--";G("tOut").textContent=tOut?tOut.time.slice(0,5):"--:--";G("dStat").textContent=cfg.isOnLeave?"CUTI":(cfg.allowAnyLocation?"DINAS LUAR":(tIn&&tOut?"SELESAI":tIn?"BERTUGAS":"SIAP DINAS"));aType=tIn?"PULANG":"MASUK";var btn=G("ctaBtn");if(cfg.isOnLeave){btn.textContent="Sedang Cuti (Tidak Perlu Absen)";btn.disabled=true;btn.className="btn btn-nv";}else{btn.textContent=tIn?(tOut?"Presensi Ulang (Selfie & GPS)":"Check-Out Pulang (Selfie & GPS)"):"Check-In Masuk (Selfie & GPS)";btn.className="btn "+(tIn?"btn-em":"btn-nv");if(gps)btn.disabled=!(inside||cfg.allowAnyLocation);}var mp=td.slice(0,7),days={};recs.forEach(function(r){if(r.date.indexOf(mp)===0&&r.type==="MASUK")days[r.date]=1;});var dc=Object.keys(days).length,now=new Date(),wd=0;for(var k=1;k<=now.getDate();k++){var dw=new Date(now.getFullYear(),now.getMonth(),k).getDay();if(dw!==0&&dw!==6)wd++;}wd=Math.max(1,wd);var p=Math.min(100,Math.round(dc*100/wd));G("pct").textContent=p+"%";G("arcP").style.strokeDashoffset=String(247.1-(p/100)*247.1);G("rFoot").textContent=p+"% ("+dc+"/"+wd+" hari)";var el=G("histList");if(!recs.length){el.innerHTML="<div class=\\"card\\" style=\\"text-align:center;color:var(--mu)\\">Belum ada riwayat presensi.</div>";return;}el.innerHTML=recs.map(function(r){var cls=(r.attendanceStatus==="TEPAT_WAKTU"||r.attendanceStatus==="DINAS_LUAR")?"ok":(r.attendanceStatus==="TERLAMBAT"?"warn":"nv");return "<div class=\\"card\\"><div style=\\"display:flex;justify-content:space-between;margin-bottom:4px\\"><span class=\\"pill nv\\">"+esc(r.type)+"</span><span class=\\"pill "+cls+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></div><div class=\\"mono\\" style=\\"font-weight:700;font-size:13px\\">"+esc(r.date)+" • "+esc(r.time)+"</div><div style=\\"font-size:11.5px;color:var(--mu)\\">"+Math.round(r.distanceMeters||0)+"m ("+(r.attendanceStatus==="DINAS_LUAR"?"Dinas Luar":(r.insideRadius?"Dalam":"Luar"))+")</div></div>";}).join("");}',
     'function hav(a,b,c,d){var R=6371000,r=Math.PI/180,dL=(c-a)*r,dN=(d-b)*r,x=Math.sin(dL/2)*Math.sin(dL/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(dN/2)*Math.sin(dN/2);return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}',
-    'function calcDist(){dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));inside=dist<=Number(cfg.radiusMeters||100);var t=Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius - Dikunci")+")";G("gpsTxt").textContent=t;G("gpsTxt").style.color=inside?"#6EE7B7":"#FCA5A5";G("tDst").textContent=Math.round(dist)+"m";G("mGps").textContent="GPS: "+t+" • Maks "+cfg.radiusMeters+"m • Akurasi ±"+Math.round(gps.accuracy||0)+"m";G("ctaBtn").disabled=!inside;G("mSend").disabled=!(inside&&photoB64);}',
+    'function calcDist(){dist=hav(gps.latitude,gps.longitude,Number(cfg.latitude),Number(cfg.longitude));var isDL=Boolean(cfg.allowAnyLocation);inside=isDL||(dist<=Number(cfg.radiusMeters||100));var t=cfg.isOnLeave?"Sedang Cuti (Tidak Perlu Absen)":(isDL?("Dinas Luar • Bebas Lokasi ("+Math.round(dist)+"m)"):(Math.round(dist)+"m ("+(inside?"Dalam Radius":"Luar Radius - Dikunci")+")"));G("gpsTxt").textContent=t;G("gpsTxt").style.color=cfg.isOnLeave?"#FDE68A":(inside?"#6EE7B7":"#FCA5A5");G("tDst").textContent=Math.round(dist)+"m";G("mGps").textContent=isDL?("DINAS LUAR • Bebas Lokasi • Akurasi ±"+Math.round(gps.accuracy||0)+"m"):("GPS: "+t+" • Maks "+cfg.radiusMeters+"m • Akurasi ±"+Math.round(gps.accuracy||0)+"m");G("ctaBtn").disabled=cfg.isOnLeave||!inside;G("mSend").disabled=cfg.isOnLeave||!(inside&&photoB64);}',
     'function scanGps(){if(!navigator.geolocation){G("gpsTxt").textContent="GPS tidak didukung";return;}navigator.geolocation.getCurrentPosition(function(p){gps=p.coords;calcDist();},function(){G("gpsTxt").textContent="Izin GPS ditolak / gagal";G("ctaBtn").disabled=true;},{enableHighAccuracy:true,timeout:12000});}',
-    'function openModal(){if(!gps){msg("Tunggu sinyal GPS aktif dulu.");scanGps();return;}if(!inside){msg("Di luar lokasi dashboard ("+Math.round(dist)+"m, maks "+cfg.radiusMeters+"m).");return;}photoB64="";G("mImg").style.display="none";G("mPh").style.display="block";G("mSend").disabled=true;G("mNote").value="";G("mTitle").textContent=aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk";G("selfieMod").classList.add("show");scanGps();}',
+    'function openModal(){if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(!gps){msg("Tunggu sinyal GPS aktif dulu.");scanGps();return;}if(!inside&&!cfg.allowAnyLocation){msg("Di luar lokasi tugas ("+Math.round(dist)+"m, maks "+cfg.radiusMeters+"m).");return;}photoB64="";G("mImg").style.display="none";G("mPh").style.display="block";G("mSend").disabled=true;G("mNote").value="";G("mTitle").textContent=(aType==="PULANG"?"Check-Out Pulang":"Check-In Masuk")+(cfg.allowAnyLocation?" (Dinas Luar)":"");G("selfieMod").classList.add("show");scanGps();}',
     'function closeModal(){G("selfieMod").classList.remove("show");}',
-    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);G("mImg").src=photoB64;G("mImg").style.display="block";G("mPh").style.display="none";G("mSend").disabled=!inside;};im.src=rd.result;};rd.readAsDataURL(f);}',
-    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(!gps||!inside){msg("Presensi hanya di lokasi dashboard.");return;}var b=G("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!inside;b.textContent="Kirim Presensi ke Sheets";if(res&&res.ok){closeModal();msg("Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");}}).withFailureHandler(function(err){b.disabled=!inside;b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside,selfieBase64:photoB64,note:G("mNote").value.trim()});}',
+    'function onCamFile(e){var f=e.target.files&&e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,600/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);photoB64=cv.toDataURL("image/jpeg",0.72);G("mImg").src=photoB64;G("mImg").style.display="block";G("mPh").style.display="none";G("mSend").disabled=!(inside||cfg.allowAnyLocation);};im.src=rd.result;};rd.readAsDataURL(f);}',
+    'function sendAbsen(){if(!photoB64){msg("Ambil foto selfie dulu.");return;}if(cfg.isOnLeave){msg("Anda sedang dalam status Cuti.");return;}if(!gps||(!inside&&!cfg.allowAnyLocation)){msg("Presensi hanya di lokasi tugas.");return;}var b=G("mSend");b.disabled=true;b.textContent="Mengirim...";var now=new Date(),dt=localDate(),tm=now.toTimeString().slice(0,8);google.script.run.withSuccessHandler(function(res){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";if(res&&res.ok){closeModal();msg(res.message||"Presensi terkirim ke Google Sheets!");loadHist();}else{msg((res&&res.message)||"Presensi ditolak server.");}}).withFailureHandler(function(err){b.disabled=!(inside||cfg.allowAnyLocation);b.textContent="Kirim Presensi ke Sheets";msg("Error: "+err.message);}).webSubmitAttendance({apiKey:API_KEY,type:aType,date:dt,time:tm,nip:prof.nip,nama:prof.nama,jabatan:prof.jabatan,divisi:prof.divisi,latitude:gps.latitude,longitude:gps.longitude,distanceMeters:dist,insideRadius:inside||Boolean(cfg.allowAnyLocation),selfieBase64:photoB64,note:G("mNote").value.trim()});}',
     'function msg(t){var e=G("toast");e.textContent=t;e.style.display="block";setTimeout(function(){e.style.display="none";},3800);}',
     'function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}',
     '</script></body></html>'

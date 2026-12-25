@@ -90,6 +90,7 @@ import com.example.data.model.BackendConfig
 import com.example.data.model.EmployeeProfile
 import com.example.data.model.OfficeGeofence
 import com.example.ui.HomeGpsState
+import com.example.util.TimeFormatUtils
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CrimsonContainer
@@ -480,6 +481,8 @@ private fun RefinedHeroAttendanceCard(
     val cardShape = RoundedCornerShape(22.dp)
     val dateLabel = remember(todayIsoDate) { formatShortDateId(todayIsoDate) }
     val (statusDot, statusText) = when {
+        geofence.isOnLeave -> AmberWarning to "CUTI"
+        geofence.allowAnyLocation -> EmeraldVerified to "DINAS LUAR"
         todayCheckIn != null && todayCheckOut != null -> EmeraldVerified to "SELESAI"
         todayCheckIn != null -> GoldAccent to "BERTUGAS"
         else -> Color(0xFF34D399) to "SIAP DINAS"
@@ -565,36 +568,69 @@ private fun RefinedHeroAttendanceCard(
             }
 
             // Shift Hours + Motto + Date Pill
+            val shiftStartClean = remember(profile.shiftStart) { TimeFormatUtils.normalizeHhmm(profile.shiftStart, "08:00") }
+            val shiftEndClean = remember(profile.shiftEnd) { TimeFormatUtils.normalizeHhmm(profile.shiftEnd, "16:00") }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "${profile.shiftStart} – ${profile.shiftEnd}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = GoldAccent.copy(alpha = 0.92f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "$shiftStartClean – $shiftEndClean",
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 18.sp,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.3.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "WITA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.6.sp,
+                            maxLines = 1
+                        )
+                    }
                     Text(
                         text = "#BERANI • BERINTEGRITAS",
                         style = MaterialTheme.typography.labelSmall,
                         color = GoldAccent,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.75.sp
+                        letterSpacing = 0.8.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     color = Color.White.copy(alpha = 0.11f),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
                 ) {
                     Text(
                         text = dateLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.92f),
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -629,8 +665,15 @@ private fun RefinedHeroAttendanceCard(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
+                        val assignmentPeriod = listOf(geofence.assignmentStart, geofence.assignmentEnd)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" s/d ")
                         Text(
-                            text = geofence.officeName.uppercase(Locale.getDefault()),
+                            text = when {
+                                geofence.isOnLeave -> "SEDANG CUTI"
+                                geofence.allowAnyLocation -> "DINAS LUAR • BEBAS LOKASI"
+                                else -> geofence.officeName.uppercase(Locale.getDefault())
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
@@ -638,13 +681,26 @@ private fun RefinedHeroAttendanceCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Radius presensi ${geofence.radiusMeters}m dari lokasi kantor",
+                            text = when {
+                                geofence.isOnLeave -> listOf(assignmentPeriod, geofence.assignmentNote)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • ")
+                                    .ifBlank { "Izin cuti aktif • Presensi tidak diperlukan" }
+                                geofence.allowAnyLocation -> listOf(
+                                    assignmentPeriod.takeIf { it.isNotBlank() },
+                                    geofence.assignmentNote.takeIf { it.isNotBlank() } ?: "Presensi diizinkan di lokasi manapun"
+                                ).filterNotNull().joinToString(" • ")
+                                else -> "Radius presensi ${geofence.radiusMeters}m dari lokasi kantor"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.78f),
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         GpsStatusInlineText(
+                            geofence = geofence,
                             gpsState = gpsState,
                             hasLocationPermission = hasLocationPermission
                         )
@@ -808,8 +864,9 @@ private fun RefinedHeroAttendanceCard(
                         title = "Masuk Kerja",
                         time = todayCheckIn?.time?.take(5) ?: "--:--",
                         badgeText = when {
-                            todayCheckIn == null -> "Buka ${profile.shiftStart}"
+                            todayCheckIn == null -> "Buka ${TimeFormatUtils.normalizeHhmm(profile.shiftStart, "08:00")}"
                             todayCheckIn.attendanceStatus == AttendanceStatus.TERLAMBAT -> "Terlambat"
+                            todayCheckIn.attendanceStatus == AttendanceStatus.DINAS_LUAR -> "Dinas Luar"
                             else -> "Terverifikasi"
                         },
                         verified = todayCheckIn != null,
@@ -819,7 +876,7 @@ private fun RefinedHeroAttendanceCard(
                     HeroTimeSlot(
                         title = "Pulang Kerja",
                         time = todayCheckOut?.time?.take(5) ?: "--:--",
-                        badgeText = if (todayCheckOut != null) "Terverifikasi" else "Buka ${profile.shiftEnd}",
+                        badgeText = if (todayCheckOut != null) "Terverifikasi" else "Buka ${TimeFormatUtils.normalizeHhmm(profile.shiftEnd, "16:00")}",
                         verified = todayCheckOut != null,
                         warning = false,
                         modifier = Modifier.weight(1f)
@@ -828,13 +885,15 @@ private fun RefinedHeroAttendanceCard(
                         title = "Jarak GPS",
                         time = gpsState.distanceMeters?.let { "${it.toInt()}m" } ?: "--",
                         badgeText = when {
+                            geofence.isOnLeave -> "Cuti"
                             gpsState.reading == null -> "Menunggu"
                             gpsState.reading.isMocked -> "Fake GPS"
+                            geofence.allowAnyLocation -> "Bebas Lokasi"
                             gpsState.insideRadius -> "Dalam Area"
                             else -> "Luar Area"
                         },
-                        verified = gpsState.reading != null && gpsState.insideRadius && !gpsState.reading.isMocked,
-                        warning = gpsState.reading != null && (!gpsState.insideRadius || gpsState.reading.isMocked),
+                        verified = !geofence.isOnLeave && gpsState.reading != null && (gpsState.insideRadius || geofence.allowAnyLocation) && !gpsState.reading.isMocked,
+                        warning = !geofence.isOnLeave && gpsState.reading != null && ((!gpsState.insideRadius && !geofence.allowAnyLocation) || gpsState.reading.isMocked),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -865,15 +924,19 @@ private fun RefinedHeroAttendanceCard(
 
 @Composable
 private fun GpsStatusInlineText(
+    geofence: OfficeGeofence,
     gpsState: HomeGpsState,
     hasLocationPermission: Boolean
 ) {
     val (dotColor, label) = when {
+        geofence.isOnLeave -> AmberWarning to "Status CUTI aktif • Presensi tidak diperlukan"
         !hasLocationPermission -> AmberWarning to "Izin GPS diperlukan • Ketuk untuk aktifkan"
         gpsState.isLoading -> GoldAccent to "Memindai satelit GPS..."
         gpsState.errorMessage != null -> AmberWarning to gpsState.errorMessage
         gpsState.reading == null -> GoldAccent to "Ketuk untuk perbarui koordinat GPS"
         gpsState.reading.isMocked -> CrimsonError to "Fake GPS terdeteksi • Presensi dikunci"
+        geofence.allowAnyLocation ->
+            EmeraldVerified to "Dinas Luar • Bebas Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m dari kantor)"
         gpsState.insideRadius ->
             EmeraldVerified to "Dalam Radius (${gpsState.distanceMeters?.toInt() ?: 0}m) • Terverifikasi"
         else ->
@@ -986,19 +1049,25 @@ private fun PrimaryAttendanceControls(
     onStartSelfieAttendance: (type: String) -> Unit
 ) {
     val primaryType = if (!hasCheckIn) AttendanceType.MASUK else AttendanceType.PULANG
+    val isCuti = geofence.isOnLeave
+    val isDinasLuar = geofence.allowAnyLocation
     val hasValidGps = gpsState.reading != null && !gpsState.reading.isMocked
-    val canAttendNow = hasLocationPermission && hasValidGps && gpsState.insideRadius
+    val canAttendNow = !isCuti && hasLocationPermission && hasValidGps && (gpsState.insideRadius || isDinasLuar)
 
     val primaryLabel = when {
+        isCuti -> "Sedang Cuti (Tidak Perlu Absen)"
         !hasLocationPermission -> "Aktifkan Izin Lokasi untuk Presensi"
         gpsState.reading == null -> "Menunggu Sinyal GPS..."
         gpsState.reading.isMocked -> "Fake GPS Terdeteksi (Dikunci)"
-        !gpsState.insideRadius -> "Di Luar Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m / maks ${geofence.radiusMeters}m)"
+        !isDinasLuar && !gpsState.insideRadius -> "Di Luar Lokasi (${gpsState.distanceMeters?.toInt() ?: 0}m / maks ${geofence.radiusMeters}m)"
+        !hasCheckIn && isDinasLuar -> "Check-In Masuk (Dinas Luar)"
+        !hasCheckOut && isDinasLuar -> "Check-Out Pulang (Dinas Luar)"
         !hasCheckIn -> "Check-In Masuk (Selfie & GPS)"
         !hasCheckOut -> "Check-Out Pulang (Selfie & GPS)"
         else -> "Presensi Ulang (Selfie & GPS)"
     }
     val primaryColor = when {
+        isCuti -> AmberWarning
         !hasLocationPermission -> NavyPrimary
         !canAttendNow -> CrimsonError
         !hasCheckIn -> NavyPrimary
@@ -1009,12 +1078,13 @@ private fun PrimaryAttendanceControls(
         Button(
             onClick = {
                 when {
+                    isCuti -> Unit
                     !hasLocationPermission -> onRequestPermission()
                     gpsState.reading == null -> onRefreshGps()
                     else -> onStartSelfieAttendance(primaryType)
                 }
             },
-            enabled = !hasLocationPermission || gpsState.reading == null || canAttendNow,
+            enabled = !isCuti && (!hasLocationPermission || gpsState.reading == null || canAttendNow),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
@@ -1023,12 +1093,13 @@ private fun PrimaryAttendanceControls(
             colors = ButtonDefaults.buttonColors(
                 containerColor = primaryColor,
                 contentColor = Color.White,
-                disabledContainerColor = CrimsonContainer,
-                disabledContentColor = OnCrimsonContainer
+                disabledContainerColor = if (isCuti) AmberContainer else CrimsonContainer,
+                disabledContentColor = if (isCuti) OnAmberContainer else OnCrimsonContainer
             )
         ) {
             Icon(
                 imageVector = when {
+                    isCuti -> Icons.Default.Schedule
                     !hasLocationPermission -> Icons.Default.MyLocation
                     !canAttendNow -> Icons.Default.Lock
                     primaryType == AttendanceType.MASUK -> Icons.Default.CameraAlt
@@ -1046,7 +1117,37 @@ private fun PrimaryAttendanceControls(
             )
         }
 
-        if (hasLocationPermission && !canAttendNow && gpsState.reading != null) {
+        if (isCuti) {
+            val period = listOf(geofence.assignmentStart, geofence.assignmentEnd)
+                .filter { it.isNotBlank() }
+                .joinToString(" s/d ")
+            Surface(
+                color = AmberContainer,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = OnAmberContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Anda tercatat sedang CUTI" + (if (period.isNotBlank()) " ($period)" else "") +
+                            (if (geofence.assignmentNote.isNotBlank()) " • ${geofence.assignmentNote}" else "") +
+                            ". Presensi dinonaktifkan sementara.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnAmberContainer
+                    )
+                }
+            }
+        } else if (hasLocationPermission && !canAttendNow && gpsState.reading != null) {
             Surface(
                 color = CrimsonContainer,
                 shape = RoundedCornerShape(12.dp),
@@ -1203,6 +1304,7 @@ private fun BottomActivityCard(
                     val statusText = when (latestRecord.attendanceStatus) {
                         AttendanceStatus.TEPAT_WAKTU -> "Tepat Waktu"
                         AttendanceStatus.TERLAMBAT -> "Terlambat"
+                        AttendanceStatus.DINAS_LUAR -> "Dinas Luar"
                         else -> latestRecord.attendanceStatus
                     }
                     Text(

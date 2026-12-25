@@ -19,7 +19,13 @@ data class OfficeGeofence(
     val officeName: String = "Satuan Polisi Pamong Praja Prov. Sulteng",
     val latitude: Double = -0.897553,
     val longitude: Double = 119.878073,
-    val radiusMeters: Int = 100
+    val radiusMeters: Int = 100,
+    val assignmentType: String = "NORMAL",
+    val assignmentNote: String = "",
+    val assignmentStart: String = "",
+    val assignmentEnd: String = "",
+    val allowAnyLocation: Boolean = false,
+    val isOnLeave: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -39,6 +45,7 @@ object AttendanceType {
 object AttendanceStatus {
     const val TEPAT_WAKTU = "TEPAT_WAKTU"
     const val TERLAMBAT = "TERLAMBAT"
+    const val DINAS_LUAR = "DINAS_LUAR"
     const val PULANG = "PULANG"
     const val BELUM_HADIR = "BELUM_HADIR"
 }
@@ -99,7 +106,45 @@ data class OfficeConfigDto(
     val workStart: String = "08:00",
     val workEnd: String = "16:00",
     val lateToleranceMinutes: Int = 15,
-    val workDays: String = "Senin - Jumat"
+    val workDays: String = "Senin - Jumat",
+    val isCustomLocation: Boolean = false,
+    val isCustomShift: Boolean = false,
+    val employeeFound: Boolean = false,
+    val employeeNip: String = "",
+    val employeeNama: String = "",
+    val employeeJabatan: String = "",
+    val employeeDivisi: String = "",
+    val assignmentType: String = "NORMAL",
+    val assignmentNote: String = "",
+    val assignmentStart: String = "",
+    val assignmentEnd: String = "",
+    val allowAnyLocation: Boolean = false,
+    val isOnLeave: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class EmployeeDto(
+    val nip: String = "",
+    val nama: String = "",
+    val jabatan: String = "",
+    val divisi: String = "",
+    val officeName: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val radiusMeters: Double? = null,
+    val shiftStart: String = "",
+    val shiftEnd: String = "",
+    val lateToleranceMinutes: Int? = null,
+    val workDays: String = "",
+    val hasCustomLocation: Boolean = false,
+    val hasCustomShift: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class EmployeesResponse(
+    val ok: Boolean = false,
+    val message: String? = null,
+    val employees: List<EmployeeDto> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)

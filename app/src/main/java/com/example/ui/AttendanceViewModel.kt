@@ -100,6 +100,9 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
     private val _isRefreshingHistory = MutableStateFlow(false)
     val isRefreshingHistory: StateFlow<Boolean> = _isRefreshingHistory.asStateFlow()
 
+    private val _isPullingProfile = MutableStateFlow(false)
+    val isPullingProfile: StateFlow<Boolean> = _isPullingProfile.asStateFlow()
+
     private val _connectionTestState = MutableStateFlow<ConnectionTestState>(ConnectionTestState.Idle)
     val connectionTestState: StateFlow<ConnectionTestState> = _connectionTestState.asStateFlow()
 
@@ -174,8 +177,14 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
             onComplete(false)
             return
         }
-        val maxRadius = officeGeofence.value.radiusMeters
-        if (!gps.insideRadius) {
+        val geofence = officeGeofence.value
+        if (geofence.isOnLeave) {
+            _feedbackMessage.value = "Anda sedang berstatus CUTI. Presensi tidak diperlukan hari ini."
+            onComplete(false)
+            return
+        }
+        val maxRadius = geofence.radiusMeters
+        if (!geofence.allowAnyLocation && !gps.insideRadius) {
             val d = gps.distanceMeters?.toInt() ?: 0
             _feedbackMessage.value = "Presensi hanya bisa dilakukan di lokasi dashboard ($d m dari titik kantor, maks $maxRadius m)."
             onComplete(false)
@@ -189,7 +198,7 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
                 latitude = reading.latitude,
                 longitude = reading.longitude,
                 distanceMeters = gps.distanceMeters ?: 0.0,
-                insideRadius = gps.insideRadius,
+                insideRadius = gps.insideRadius || geofence.allowAnyLocation,
                 selfieFilePath = selfiePath,
                 note = note
             )
@@ -229,7 +238,14 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
             val res = repository.pullOfficeConfigFromSheets()
             _feedbackMessage.value = res.fold(
                 onSuccess = { dto ->
-                    "Pengaturan disinkronkan dari Sheets (${dto.officeName}, ${dto.workStart}-${dto.workEnd})."
+                    val ws = com.example.util.TimeFormatUtils.normalizeHhmm(dto.workStart, "08:00")
+                    val we = com.example.util.TimeFormatUtils.normalizeHhmm(dto.workEnd, "16:00")
+                    val extra = when {
+                        dto.isOnLeave -> " • Status: Sedang Cuti"
+                        dto.allowAnyLocation -> " • Status: Dinas Luar (Bebas Lokasi)"
+                        else -> ""
+                    }
+                    "Jadwal & lokasi disinkronkan (${dto.officeName}, $ws–$we)$extra."
                 },
                 onFailure = { err ->
                     err.localizedMessage ?: "Gagal menarik pengaturan dari Sheets."
@@ -238,10 +254,68 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun pullProfileByNip(nipInput: String) {
+        val cleanNip = nipInput.trim()
+        if (cleanNip.isEmpty()) {
+            _feedbackMessage.value = "Masukkan NIP pegawai terlebih dahulu."
+            return
+        }
+        viewModelScope.launch {
+            _isPullingProfile.value = true
+            val currentProfile = employeeProfile.value
+            if (!backendConfig.value.isConfigured) {
+                repository.saveEmployeeProfile(currentProfile.copy(nip = cleanNip))
+                _isPullingProfile.value = false
+                _feedbackMessage.value = "NIP disimpan. Atur URL Apps Script terlebih dahulu untuk menarik data pegawai."
+                return@launch
+            }
+            val res = repository.pullOfficeConfigFromSheets(cleanNip)
+            _isPullingProfile.value = false
+            _feedbackMessage.value = res.fold(
+                onSuccess = { dto ->
+                    val ws = com.example.util.TimeFormatUtils.normalizeHhmm(dto.workStart, "08:00")
+                    val we = com.example.util.TimeFormatUtils.normalizeHhmm(dto.workEnd, "16:00")
+                    val extra = when {
+                        dto.isOnLeave -> " • Status: Sedang Cuti"
+                        dto.allowAnyLocation -> " • Status: Dinas Luar (Bebas Lokasi)"
+                        else -> ""
+                    }
+                    if (dto.employeeFound && dto.employeeNama.isNotBlank()) {
+                        "Data ditarik: ${dto.employeeNama} (${dto.officeName}, $ws–$we)$extra."
+                    } else {
+                        "NIP $cleanNip disimpan. Data belum ada di Dashboard, memakai jadwal umum ($ws–$we)$extra."
+                    }
+                },
+                onFailure = { err ->
+                    err.localizedMessage ?: "Gagal menarik data pegawai dari Sheets."
+                }
+            )
+        }
+    }
+
     fun saveEmployeeProfile(profile: EmployeeProfile) {
         viewModelScope.launch {
             repository.saveEmployeeProfile(profile)
-            _feedbackMessage.value = "Profil pegawai tersimpan."
+            if (backendConfig.value.isConfigured) {
+                val res = repository.pullOfficeConfigFromSheets(profile.nip)
+                _feedbackMessage.value = res.fold(
+                    onSuccess = { dto ->
+                        val ws = com.example.util.TimeFormatUtils.normalizeHhmm(dto.workStart, "08:00")
+                        val we = com.example.util.TimeFormatUtils.normalizeHhmm(dto.workEnd, "16:00")
+                        val extra = when {
+                            dto.isOnLeave -> " • Status: Sedang Cuti"
+                            dto.allowAnyLocation -> " • Status: Dinas Luar (Bebas Lokasi)"
+                            else -> ""
+                        }
+                        "Profil tersimpan. Lokasi tugas: ${dto.officeName} ($ws–$we)$extra."
+                    },
+                    onFailure = {
+                        "Profil pegawai tersimpan."
+                    }
+                )
+            } else {
+                _feedbackMessage.value = "Profil pegawai tersimpan."
+            }
         }
     }
 

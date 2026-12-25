@@ -100,6 +100,7 @@ fun SelfieCaptureScreen(
     locationReading: LocationReading?,
     distanceMeters: Double?,
     insideRadius: Boolean,
+    isDinasLuar: Boolean = false,
     isSubmitting: Boolean,
     onRefreshGps: () -> Unit,
     onConfirmSubmit: (selfiePath: String, note: String) -> Unit,
@@ -203,7 +204,8 @@ fun SelfieCaptureScreen(
                 locationReading = locationReading,
                 distanceMeters = distanceMeters,
                 maxRadiusMeters = maxRadiusMeters,
-                insideRadius = insideRadius
+                insideRadius = insideRadius,
+                isDinasLuar = isDinasLuar
             )
 
             // Camera Viewfinder or Captured Selfie Preview
@@ -487,21 +489,24 @@ private fun GpsVerificationBanner(
     locationReading: LocationReading?,
     distanceMeters: Double?,
     maxRadiusMeters: Int,
-    insideRadius: Boolean
+    insideRadius: Boolean,
+    isDinasLuar: Boolean = false
 ) {
     val bgColor = when {
         locationReading == null -> Color.White.copy(alpha = 0.12f)
-        locationReading.isMocked || !insideRadius -> CrimsonError.copy(alpha = 0.25f)
+        locationReading.isMocked || (!insideRadius && !isDinasLuar) -> CrimsonError.copy(alpha = 0.25f)
         else -> EmeraldVerified.copy(alpha = 0.22f)
     }
     val borderColor = when {
         locationReading == null -> Color.White.copy(alpha = 0.2f)
-        locationReading.isMocked || !insideRadius -> CrimsonError
+        locationReading.isMocked || (!insideRadius && !isDinasLuar) -> CrimsonError
         else -> EmeraldVerified
     }
     val statusText = when {
         locationReading == null -> "Mendeteksi lokasi GPS akurat..."
         locationReading.isMocked -> "Lokasi palsu (Fake GPS) terdeteksi! Nonaktifkan agar dapat presensi."
+        isDinasLuar ->
+            "DINAS LUAR • Bebas Lokasi (${distanceMeters?.toInt() ?: 0} m dari kantor) • Akurasi ±${locationReading.accuracyMeters.toInt()} m"
         distanceMeters != null && insideRadius ->
             "Dalam Radius Kantor (${distanceMeters.toInt()} m / maks $maxRadiusMeters m) • Akurasi ±${locationReading.accuracyMeters.toInt()} m"
         distanceMeters != null ->

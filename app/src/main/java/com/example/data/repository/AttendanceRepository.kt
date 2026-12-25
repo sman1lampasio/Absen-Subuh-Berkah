@@ -13,6 +13,7 @@ import com.example.data.model.PingResponse
 import com.example.data.model.SaveOfficeConfigRequest
 import com.example.data.network.AppsScriptClient
 import com.example.util.ImageUtils
+import com.example.util.TimeFormatUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
@@ -69,44 +70,90 @@ class AttendanceRepository(
                 latitude = geofence.latitude,
                 longitude = geofence.longitude,
                 radiusMeters = geofence.radiusMeters,
-                workStart = profile.shiftStart,
-                workEnd = profile.shiftEnd,
+                workStart = TimeFormatUtils.normalizeHhmm(profile.shiftStart, "08:00"),
+                workEnd = TimeFormatUtils.normalizeHhmm(profile.shiftEnd, "16:00"),
                 lateToleranceMinutes = profile.lateToleranceMinutes,
                 workDays = profile.workDays
             )
         )
     }
 
-    suspend fun pullOfficeConfigFromSheets(): Result<com.example.data.model.OfficeConfigDto> {
+    suspend fun pullOfficeConfigFromSheets(
+        overrideNip: String? = null
+    ): Result<com.example.data.model.OfficeConfigDto> {
         val config = preferencesStore.backendConfig.first()
         if (!config.isConfigured) {
             return Result.failure(IllegalStateException("URL Apps Script belum diatur."))
         }
-        return appsScriptClient.fetchOfficeConfig(config.appsScriptUrl, config.apiSecret)
+        val currentProfile = preferencesStore.employeeProfile.first()
+        val targetNip = overrideNip?.trim()?.takeIf { it.isNotBlank() } ?: currentProfile.nip.trim()
+        return appsScriptClient.fetchOfficeConfig(
+            webAppUrl = config.appsScriptUrl,
+            apiSecret = config.apiSecret,
+            nip = targetNip
+        )
             .mapCatching { resp ->
-                val dto = resp.officeConfig
+                var dto = resp.officeConfig
                 if (!resp.ok || dto == null) {
                     throw IllegalStateException(resp.message ?: "Gagal memuat pengaturan dari Sheets.")
                 }
-                applyOfficeConfigDto(dto)
+                if (!dto.employeeFound && targetNip.isNotBlank()) {
+                    val empResp = appsScriptClient.fetchEmployees(config.appsScriptUrl, config.apiSecret).getOrNull()
+                    val matched = empResp?.employees?.firstOrNull { it.nip.trim() == targetNip }
+                    if (matched != null) {
+                        dto = dto.copy(
+                            employeeFound = true,
+                            employeeNip = matched.nip.trim(),
+                            employeeNama = matched.nama.trim(),
+                            employeeJabatan = matched.jabatan.trim(),
+                            employeeDivisi = matched.divisi.trim(),
+                            officeName = if (matched.hasCustomLocation && matched.officeName.isNotBlank()) matched.officeName else dto.officeName,
+                            latitude = if (matched.hasCustomLocation && matched.latitude != null) matched.latitude else dto.latitude,
+                            longitude = if (matched.hasCustomLocation && matched.longitude != null) matched.longitude else dto.longitude,
+                            radiusMeters = matched.radiusMeters ?: dto.radiusMeters,
+                            workStart = matched.shiftStart.ifBlank { dto.workStart },
+                            workEnd = matched.shiftEnd.ifBlank { dto.workEnd },
+                            lateToleranceMinutes = matched.lateToleranceMinutes ?: dto.lateToleranceMinutes,
+                            workDays = matched.workDays.ifBlank { dto.workDays }
+                        )
+                    }
+                }
+                applyOfficeConfigDto(dto, targetNip)
                 dto
             }
     }
 
-    suspend fun applyOfficeConfigDto(dto: com.example.data.model.OfficeConfigDto) {
+    suspend fun applyOfficeConfigDto(
+        dto: com.example.data.model.OfficeConfigDto,
+        fallbackNip: String = ""
+    ) {
         val currentProfile = preferencesStore.employeeProfile.first()
         preferencesStore.saveOfficeGeofence(
             OfficeGeofence(
                 officeName = dto.officeName,
                 latitude = dto.latitude,
                 longitude = dto.longitude,
-                radiusMeters = dto.radiusMeters.roundToInt().coerceIn(20, 5000)
+                radiusMeters = dto.radiusMeters.roundToInt().coerceIn(20, 5000),
+                assignmentType = dto.assignmentType.ifBlank { "NORMAL" },
+                assignmentNote = dto.assignmentNote,
+                assignmentStart = dto.assignmentStart,
+                assignmentEnd = dto.assignmentEnd,
+                allowAnyLocation = dto.allowAnyLocation,
+                isOnLeave = dto.isOnLeave
             )
         )
+        val resolvedNip = dto.employeeNip.trim().ifBlank { fallbackNip.trim().ifBlank { currentProfile.nip } }
+        val resolvedNama = if (dto.employeeFound && dto.employeeNama.isNotBlank()) dto.employeeNama.trim() else currentProfile.nama
+        val resolvedJabatan = if (dto.employeeFound && dto.employeeJabatan.isNotBlank()) dto.employeeJabatan.trim() else currentProfile.jabatan
+        val resolvedDivisi = if (dto.employeeFound && dto.employeeDivisi.isNotBlank()) dto.employeeDivisi.trim() else currentProfile.divisi
         preferencesStore.saveEmployeeProfile(
             currentProfile.copy(
-                shiftStart = dto.workStart,
-                shiftEnd = dto.workEnd,
+                nip = resolvedNip,
+                nama = resolvedNama,
+                jabatan = resolvedJabatan,
+                divisi = resolvedDivisi,
+                shiftStart = TimeFormatUtils.normalizeHhmm(dto.workStart, "08:00"),
+                shiftEnd = TimeFormatUtils.normalizeHhmm(dto.workEnd, "16:00"),
                 lateToleranceMinutes = dto.lateToleranceMinutes,
                 workDays = dto.workDays
             )
@@ -126,12 +173,25 @@ class AttendanceRepository(
         val geofence = preferencesStore.officeGeofence.first()
         val backend = preferencesStore.backendConfig.first()
 
-        // Re-verify geofence distance strictly against dashboard configuration
+        if (geofence.isOnLeave) {
+            val period = if (geofence.assignmentStart.isNotBlank() && geofence.assignmentEnd.isNotBlank()) {
+                " (${geofence.assignmentStart} s/d ${geofence.assignmentEnd})"
+            } else ""
+            return SubmitResult(
+                record = null,
+                syncedToSheets = false,
+                accepted = false,
+                message = "Anda sedang berstatus CUTI$period. Presensi tidak diperlukan hari ini."
+            )
+        }
+
+        // Re-verify geofence distance strictly against dashboard configuration (unless Dinas Luar)
         val computedDistance = com.example.util.LocationHelper.calculateDistanceMeters(
             latitude, longitude, geofence.latitude, geofence.longitude
         )
+        val isDinasLuar = geofence.allowAnyLocation
         val verifiedInside = computedDistance <= geofence.radiusMeters.toDouble()
-        if (!verifiedInside) {
+        if (!isDinasLuar && !verifiedInside) {
             return SubmitResult(
                 record = null,
                 syncedToSheets = false,
@@ -144,13 +204,19 @@ class AttendanceRepository(
         val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
         val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(now)
         val hhmm = timeStr.substring(0, 5)
-        val computedStatus = when (type) {
-            AttendanceType.PULANG -> AttendanceStatus.PULANG
-            else -> if (isWithinTolerance(hhmm, profile.shiftStart, profile.lateToleranceMinutes)) {
+        val computedStatus = when {
+            type == AttendanceType.PULANG -> AttendanceStatus.PULANG
+            isDinasLuar -> AttendanceStatus.DINAS_LUAR
+            isWithinTolerance(hhmm, profile.shiftStart, profile.lateToleranceMinutes) ->
                 AttendanceStatus.TEPAT_WAKTU
-            } else {
-                AttendanceStatus.TERLAMBAT
-            }
+            else -> AttendanceStatus.TERLAMBAT
+        }
+
+        val cleanNote = note.trim()
+        val finalNote = if (isDinasLuar && !cleanNote.startsWith("[Dinas Luar]", ignoreCase = true)) {
+            if (cleanNote.isNotEmpty()) "[Dinas Luar] $cleanNote" else "[Dinas Luar]"
+        } else {
+            cleanNote
         }
 
         val recordId = UUID.randomUUID().toString()
@@ -168,11 +234,11 @@ class AttendanceRepository(
             latitude = latitude,
             longitude = longitude,
             distanceMeters = roundedDistance,
-            insideRadius = true,
+            insideRadius = verifiedInside || isDinasLuar,
             attendanceStatus = computedStatus,
             selfieUrl = "",
             localSelfiePath = selfieFilePath,
-            note = note.trim(),
+            note = finalNote,
             syncedToSheets = false,
             createdAtIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(now)
         )
@@ -206,10 +272,10 @@ class AttendanceRepository(
             latitude = latitude,
             longitude = longitude,
             distanceMeters = roundedDistance,
-            insideRadius = true,
+            insideRadius = verifiedInside || isDinasLuar,
             attendanceStatus = computedStatus,
             selfieBase64 = selfieBase64,
-            note = note.trim()
+            note = finalNote
         )
 
         val remoteResult = appsScriptClient.submitAttendance(backend.appsScriptUrl, request)
@@ -342,7 +408,8 @@ class AttendanceRepository(
     }
 
     private fun toMinutesOfDay(hhmm: String): Int {
-        val parts = hhmm.split(":")
+        val clean = TimeFormatUtils.normalizeHhmm(hhmm, "00:00")
+        val parts = clean.split(":")
         val h = parts.getOrNull(0)?.toIntOrNull() ?: 0
         val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
         return h * 60 + m

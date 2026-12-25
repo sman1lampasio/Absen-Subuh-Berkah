@@ -135,7 +135,9 @@ fun AttendanceDetailDialog(
                         Locale.US,
                         "%.1f meter (%s)",
                         record.distanceMeters,
-                        if (record.insideRadius) "Dalam Radius" else "Luar Radius"
+                        if (record.attendanceStatus == com.example.data.model.AttendanceStatus.DINAS_LUAR) "Dinas Luar"
+                        else if (record.insideRadius) "Dalam Radius"
+                        else "Luar Radius"
                     ),
                     valueColor = if (record.insideRadius) EmeraldVerified else CrimsonError
                 )

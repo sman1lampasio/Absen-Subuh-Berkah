@@ -4,6 +4,7 @@ import com.example.data.model.CheckInRequest
 import com.example.data.model.CheckInResponse
 import com.example.data.model.ConfigResponse
 import com.example.data.model.DashboardResponse
+import com.example.data.model.EmployeesResponse
 import com.example.data.model.HistoryResponse
 import com.example.data.model.PingResponse
 import com.example.data.model.SaveOfficeConfigRequest
@@ -81,15 +82,31 @@ class AppsScriptClient {
 
     suspend fun fetchOfficeConfig(
         webAppUrl: String,
-        apiSecret: String
+        apiSecret: String,
+        nip: String = ""
     ): Result<ConfigResponse> = withContext(Dispatchers.IO) {
         executeGet(
             webAppUrl = webAppUrl,
             params = buildMap {
                 put("action", "config")
+                if (nip.isNotBlank()) put("nip", nip.trim())
                 if (apiSecret.isNotBlank()) put("apiKey", apiSecret.trim())
             },
             clazz = ConfigResponse::class.java
+        )
+    }
+
+    suspend fun fetchEmployees(
+        webAppUrl: String,
+        apiSecret: String
+    ): Result<EmployeesResponse> = withContext(Dispatchers.IO) {
+        executeGet(
+            webAppUrl = webAppUrl,
+            params = buildMap {
+                put("action", "employees")
+                if (apiSecret.isNotBlank()) put("apiKey", apiSecret.trim())
+            },
+            clazz = EmployeesResponse::class.java
         )
     }
 
