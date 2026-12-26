@@ -262,6 +262,18 @@
     .btn-outline:hover { background: var(--surface); border-color: #CBD5E1; }
     .btn-danger { background: var(--red-soft); color: #B91C1C; border: 1px solid #FECACA; }
     .btn-sm { padding: 6.5px 11px; font-size: 12px; border-radius: 10px; }
+    input:disabled, select:disabled { background: #F1F5F9; color: #94A3B8; cursor: not-allowed; }
+    .subuh-card { margin-top: 16px; border: 1px solid #E2E8F0; background: linear-gradient(135deg, #FFFFFF 0%, #FFFDF5 100%); }
+    .subuh-card.is-on { border-color: #A7F3D0; background: linear-gradient(135deg, #FFFFFF 0%, #F0FDF9 100%); }
+    .subuh-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); margin-bottom: 16px; }
+    .subuh-card.is-on .subuh-toggle-row { background: #ECFDF5; border-color: #A7F3D0; }
+    .toggle-wrap { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; min-height: 48px; padding: 0 4px; user-select: none; }
+    .toggle-wrap input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .toggle-track { position: relative; width: 50px; height: 28px; border-radius: 99px; background: #CBD5E1; transition: background .2s; flex-shrink: 0; }
+    .toggle-track:before { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(15, 23, 42, .22); transition: transform .2s; }
+    .toggle-wrap input:checked + .toggle-track { background: #10B981; }
+    .toggle-wrap input:checked + .toggle-track:before { transform: translateX(22px); }
+    .toggle-lbl { font-size: 13px; font-weight: 800; color: var(--text); }
 
     /* TOAST & TABLE */
     .toast {
@@ -618,6 +630,7 @@
                     <option value="ALL">Semua Status</option>
                     <option value="TEPAT_WAKTU">Tepat Waktu</option>
                     <option value="TERLAMBAT">Terlambat</option>
+                    <option value="SUBUH_BERKAH">Subuh Berkah</option>
                     <option value="DINAS_LUAR">Dinas Luar</option>
                     <option value="PULANG">Check-Out Pulang</option>
                     <option value="LUAR_RADIUS">Di Luar Radius GPS</option>
@@ -786,7 +799,7 @@
             <div class="card" style="margin-bottom:16px">
               <div class="card-title">
                 <span>Pengaturan Hari Libur Akhir Pekan (Sabtu &amp; Minggu)</span>
-                <button class="btn btn-outline btn-sm" onclick="seedNationalHolidays()">Muat Libur Nasional 2026</button>
+                <button class="btn btn-outline btn-sm" onclick="seedNationalHolidays()">Muat Libur Nasional 2027</button>
               </div>
               <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
                 <div style="font-size:12.5px;color:var(--muted);max-width:560px">Saat aktif, aplikasi pegawai otomatis menampilkan <b>"Selamat Berlibur"</b> setiap hari Sabtu, Minggu, serta pada tanggal libur nasional/cuti bersama/lokal yang aktif di bawah ini.</div>
@@ -851,6 +864,34 @@
                 </div>
               </div>
               <div class="btn-row" style="margin-top:20px"><button class="btn btn-primary" onclick="saveSettings()">Simpan Pengaturan Waktu ke Sheets</button></div>
+            </div>
+
+            <div class="card subuh-card" id="subuhCard">
+              <div class="card-title">
+                <span style="display:inline-flex;align-items:center;gap:8px">
+                  <svg class="ico" style="color:#D97706" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                  Program Absen &ldquo;Subuh Berkah&rdquo;
+                </span>
+                <span class="badge b-out" id="subuhStatusBadge">NONAKTIF</span>
+              </div>
+              <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Aktifkan sesi presensi khusus pagi hari bagi pegawai Satpol PP Prov. Sulteng yang mengikuti kegiatan Subuh Berkah.</p>
+              <div class="subuh-toggle-row">
+                <div>
+                  <div style="font-size:13.5px;font-weight:800;color:var(--text)">Status Absen Subuh Berkah</div>
+                  <div id="subuhHintText" style="font-size:12px;color:var(--muted);margin-top:2px">Saat ini nonaktif. Geser sakelar untuk mengaktifkan.</div>
+                </div>
+                <label class="toggle-wrap" for="cfgSubuhEnabled">
+                  <input type="checkbox" id="cfgSubuhEnabled" onchange="onToggleSubuhBerkah()">
+                  <span class="toggle-track"></span>
+                  <span class="toggle-lbl" id="subuhToggleLbl">Nonaktif</span>
+                </label>
+              </div>
+              <div class="grid-3">
+                <div><label class="field">Jam Mulai Subuh Berkah</label><input type="time" id="cfgSubuhStart" value="04:30"></div>
+                <div><label class="field">Jam Selesai Subuh Berkah</label><input type="time" id="cfgSubuhEnd" value="06:00"></div>
+                <div><label class="field">Keterangan Kegiatan</label><input type="text" id="cfgSubuhNote" placeholder="Sholat Subuh Berjamaah"></div>
+              </div>
+              <div class="btn-row" style="margin-top:18px"><button class="btn btn-emerald-solid" onclick="saveSettings()">Simpan Pengaturan Subuh Berkah</button></div>
             </div>
           </div>
 
@@ -1282,14 +1323,52 @@
       return String(Number(m[1])).padStart(2, "0") + ":" + m[2];
     }
 
+    function syncSubuhUi(on) {
+      var c = G("subuhCard"), b = G("subuhStatusBadge"), l = G("subuhToggleLbl"), h = G("subuhHintText");
+      var s = G("cfgSubuhStart"), e = G("cfgSubuhEnd"), n = G("cfgSubuhNote");
+      if (c) c.classList.toggle("is-on", Boolean(on));
+      if (b) { b.className = "badge " + (on ? "b-ok" : "b-out"); b.textContent = on ? "AKTIF" : "NONAKTIF"; }
+      if (l) l.textContent = on ? "Aktif" : "Nonaktif";
+      if (s) s.disabled = !on;
+      if (e) e.disabled = !on;
+      if (n) n.disabled = !on;
+      if (h) h.textContent = on ? ("Aktif setiap pukul " + fmtHM(s ? s.value : "04:30", "04:30") + " – " + fmtHM(e ? e.value : "06:00", "06:00") + " WITA.") : "Saat ini nonaktif. Geser sakelar untuk mengaktifkan.";
+    }
+
+    function onToggleSubuhBerkah() {
+      var el = G("cfgSubuhEnabled"), on = Boolean(el && el.checked);
+      syncSubuhUi(on);
+      var payload = {
+        adminToken: ADMIN_TOKEN,
+        subuhBerkahEnabled: on ? "YA" : "TIDAK",
+        subuhBerkahStart: G("cfgSubuhStart").value || "04:30",
+        subuhBerkahEnd: G("cfgSubuhEnd").value || "06:00",
+        subuhBerkahNote: G("cfgSubuhNote").value.trim()
+      };
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) { applyConfigToUi(res.config); showToast(on ? "Absen Subuh Berkah diaktifkan." : "Absen Subuh Berkah dinonaktifkan.", true); }
+          else { if (el) el.checked = !on; syncSubuhUi(!on); if (res && res.requiresAuth) return handleSessionExpired(); showToast((res && res.message) || "Gagal mengubah status Subuh Berkah.", false); }
+        })
+        .withFailureHandler(function (err) { if (el) el.checked = !on; syncSubuhUi(!on); showToast("Error: " + err.message, false); })
+        .webSaveSettings(payload);
+    }
+
     function applyConfigToUi(cfg) {
       if (!cfg) return;
       GLOBAL_CFG = cfg;
       var ws = fmtHM(cfg.workStart, "08:00"), we = fmtHM(cfg.workEnd, "16:00");
-      G("officeBadge").textContent = cfg.officeName + " (" + ws + " – " + we + ")";
+      var sbOn = Boolean(cfg.subuhBerkahEnabled);
+      var sbS = fmtHM(cfg.subuhBerkahStart, "04:30"), sbE = fmtHM(cfg.subuhBerkahEnd, "06:00");
+      G("officeBadge").textContent = cfg.officeName + " (" + ws + " – " + we + ")" + (sbOn ? (" • Subuh Berkah " + sbS + "–" + sbE) : "");
       G("cfgWorkStart").value = ws; G("cfgWorkEnd").value = we;
       G("cfgTolerance").value = cfg.lateToleranceMinutes != null ? cfg.lateToleranceMinutes : 15;
       G("cfgWorkDays").value = cfg.workDays || "Senin - Jumat";
+      if (G("cfgSubuhEnabled")) G("cfgSubuhEnabled").checked = sbOn;
+      if (G("cfgSubuhStart")) G("cfgSubuhStart").value = sbS;
+      if (G("cfgSubuhEnd")) G("cfgSubuhEnd").value = sbE;
+      if (G("cfgSubuhNote")) G("cfgSubuhNote").value = cfg.subuhBerkahNote != null ? cfg.subuhBerkahNote : "Sholat Subuh Berjamaah";
+      syncSubuhUi(sbOn);
       G("cfgOfficeName").value = cfg.officeName || "Kantor Satpol PP Prov. Sulteng";
       G("cfgRadius").value = cfg.radiusMeters || 100;
       G("cfgLat").value = cfg.latitude || -0.897553;
@@ -1453,7 +1532,7 @@
       if (G("holCountLabel")) G("holCountLabel").textContent = list.length + " hari";
       var tb = G("holBody"); if (!tb) return;
       if (!list.length) {
-        tb.innerHTML = '<tr><td colspan="5"><div class="empty-state"><div style="font-weight:700;color:var(--text)">Belum ada daftar hari libur</div><div style="font-size:12px;margin:4px 0 12px">Klik Muat Libur Nasional 2026 atau Tambah Hari Libur.</div></div></td></tr>';
+        tb.innerHTML = '<tr><td colspan="5"><div class="empty-state"><div style="font-weight:700;color:var(--text)">Belum ada daftar hari libur</div><div style="font-size:12px;margin:4px 0 12px">Klik Muat Libur Nasional 2027 atau Tambah Hari Libur.</div></div></td></tr>';
         return;
       }
       tb.innerHTML = list.map(function (h) {
@@ -1811,19 +1890,25 @@
       var html = "";
       NEUTRAL_RECORDS.forEach(function (r) {
         var isDL = r.attendanceStatus === "DINAS_LUAR";
-        var stClass = (r.attendanceStatus === "TEPAT_WAKTU" || isDL) ? "b-ok" : (r.attendanceStatus === "TERLAMBAT" ? "b-late" : "b-navy");
+        var isSB = r.attendanceStatus === "SUBUH_BERKAH" || r.type === "SUBUH_BERKAH";
+        var stClass = (r.attendanceStatus === "TEPAT_WAKTU" || isDL) ? "b-ok" : ((r.attendanceStatus === "TERLAMBAT" || isSB) ? "b-late" : "b-navy");
         var radClass = r.insideRadius ? "b-ok" : "b-out";
         var radText = isDL ? "Dinas Luar (Bebas Lokasi)" : (Math.round(r.distanceMeters) + "m (" + (r.insideRadius ? "Dalam" : "Luar") + ")");
         var selfieHtml = r.selfieUrl ? '<a href="' + esc(r.selfieUrl) + '" target="_blank"><img class="selfie-thumb" src="' + esc(r.selfieUrl) + '" alt="Selfie"></a>' : "-";
-        html += '<tr><td class="mono">' + esc(r.date) + '</td><td class="mono">' + esc(r.nip) + '</td><td><b>' + esc(r.nama) + '</b><br><span style="color:var(--muted);font-size:11px">' + esc(r.jabatan) + " • " + esc(r.divisi) + '</span></td><td><span class="badge b-navy">' + esc(r.type) + '</span></td><td class="mono"><b>' + esc(r.time) + '</b></td><td><span class="badge ' + radClass + '">' + radText + '</span><div class="mono" style="font-size:10.5px;color:var(--muted);margin-top:2px">' + Number(r.latitude).toFixed(5) + ", " + Number(r.longitude).toFixed(5) + '</div></td><td><span class="badge ' + stClass + '">' + esc(r.attendanceStatus.replace("_", " ")) + '</span></td><td class="selfie-col">' + selfieHtml + '</td><td>' + esc(r.note || "-") + '</td></tr>';
+        html += '<tr><td class="mono">' + esc(r.date) + '</td><td class="mono">' + esc(r.nip) + '</td><td><b>' + esc(r.nama) + '</b><br><span style="color:var(--muted);font-size:11px">' + esc(r.jabatan) + " • " + esc(r.divisi) + '</span></td><td><span class="badge ' + (isSB ? "b-late" : "b-navy") + '">' + esc(r.type.replace("_", " ")) + '</span></td><td class="mono"><b>' + esc(r.time) + '</b></td><td><span class="badge ' + radClass + '">' + radText + '</span><div class="mono" style="font-size:10.5px;color:var(--muted);margin-top:2px">' + Number(r.latitude).toFixed(5) + ", " + Number(r.longitude).toFixed(5) + '</div></td><td><span class="badge ' + stClass + '">' + esc(r.attendanceStatus.replace("_", " ")) + '</span></td><td class="selfie-col">' + selfieHtml + '</td><td>' + esc(r.note || "-") + '</td></tr>';
       });
       tbody.innerHTML = html;
     }
 
     function saveSettings() {
+      var sbOn = Boolean(G("cfgSubuhEnabled") && G("cfgSubuhEnabled").checked);
       var payload = {
         adminToken: ADMIN_TOKEN, workStart: G("cfgWorkStart").value, workEnd: G("cfgWorkEnd").value,
         lateToleranceMinutes: Number(G("cfgTolerance").value || 15), workDays: G("cfgWorkDays").value,
+        subuhBerkahEnabled: sbOn ? "YA" : "TIDAK",
+        subuhBerkahStart: G("cfgSubuhStart") ? G("cfgSubuhStart").value : "04:30",
+        subuhBerkahEnd: G("cfgSubuhEnd") ? G("cfgSubuhEnd").value : "06:00",
+        subuhBerkahNote: G("cfgSubuhNote") ? G("cfgSubuhNote").value.trim() : "",
         officeName: G("cfgOfficeName").value.trim() || "Kantor Satpol PP Prov. Sulteng",
         radiusMeters: Number(G("cfgRadius").value || 100), latitude: Number(G("cfgLat").value || 0), longitude: Number(G("cfgLng").value || 0)
       };

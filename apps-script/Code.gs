@@ -21,32 +21,35 @@ const DRIVE_FOLDER_NAME = 'AbsenKu_Selfies_SatpolPP';
 const DEFAULT_OFFICE_NAME = 'Kantor Satpol PP Prov. Sulteng';
 const SATPOL_LOGO_DATA_URI_ = 'data:image/png;base64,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';
 
-const DEFAULT_HOLIDAYS_2026_ = [
-  { tanggal: '2026-01-01', nama: 'Tahun Baru 2026 Masehi', jenis: 'NASIONAL' },
-  { tanggal: '2026-01-16', nama: 'Isra Mikraj Nabi Muhammad SAW', jenis: 'NASIONAL' },
-  { tanggal: '2026-02-16', nama: 'Cuti Bersama Tahun Baru Imlek 2577 Kongzili', jenis: 'CUTI_BERSAMA' },
-  { tanggal: '2026-02-17', nama: 'Tahun Baru Imlek 2577 Kongzili', jenis: 'NASIONAL' },
-  { tanggal: '2026-03-18', nama: 'Cuti Bersama Hari Suci Nyepi', jenis: 'CUTI_BERSAMA' },
-  { tanggal: '2026-03-19', nama: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', jenis: 'NASIONAL' },
-  { tanggal: '2026-03-20', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA' },
-  { tanggal: '2026-03-21', nama: 'Hari Raya Idul Fitri 1447 Hijriah', jenis: 'NASIONAL' },
-  { tanggal: '2026-03-22', nama: 'Hari Raya Idul Fitri 1447 Hijriah', jenis: 'NASIONAL' },
-  { tanggal: '2026-03-23', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA' },
-  { tanggal: '2026-03-24', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA' },
-  { tanggal: '2026-04-03', nama: 'Wafat Yesus Kristus', jenis: 'NASIONAL' },
-  { tanggal: '2026-04-05', nama: 'Kebangkitan Yesus Kristus (Paskah)', jenis: 'NASIONAL' },
-  { tanggal: '2026-05-01', nama: 'Hari Buruh Internasional', jenis: 'NASIONAL' },
-  { tanggal: '2026-05-14', nama: 'Kenaikan Yesus Kristus', jenis: 'NASIONAL' },
-  { tanggal: '2026-05-15', nama: 'Cuti Bersama Kenaikan Yesus Kristus', jenis: 'CUTI_BERSAMA' },
-  { tanggal: '2026-05-27', nama: 'Hari Raya Idul Adha 1447 Hijriah', jenis: 'NASIONAL' },
-  { tanggal: '2026-05-28', nama: 'Cuti Bersama Hari Raya Idul Adha 1447 H', jenis: 'CUTI_BERSAMA' },
-  { tanggal: '2026-05-31', nama: 'Hari Raya Waisak 2570 BE', jenis: 'NASIONAL' },
-  { tanggal: '2026-06-01', nama: 'Hari Lahir Pancasila', jenis: 'NASIONAL' },
-  { tanggal: '2026-06-16', nama: 'Tahun Baru Islam 1 Muharam 1448 Hijriah', jenis: 'NASIONAL' },
-  { tanggal: '2026-08-17', nama: 'Hari Proklamasi Kemerdekaan RI', jenis: 'NASIONAL' },
-  { tanggal: '2026-08-25', nama: 'Maulid Nabi Muhammad SAW', jenis: 'NASIONAL' },
-  { tanggal: '2026-12-24', nama: 'Cuti Bersama Hari Raya Natal', jenis: 'CUTI_BERSAMA' },
-  { tanggal: '2026-12-25', nama: 'Hari Raya Natal', jenis: 'NASIONAL' }
+const HOLIDAY_SEED_VERSION_ = '2027_v1';
+
+const DEFAULT_HOLIDAYS_2027_ = [
+  { tanggal: '2027-01-01', nama: 'Tahun Baru 2027 Masehi', jenis: 'NASIONAL' },
+  { tanggal: '2027-01-05', nama: 'Isra Mikraj Nabi Muhammad SAW 1448 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2027-02-05', nama: 'Cuti Bersama Tahun Baru Imlek 2578 Kongzili', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2027-02-06', nama: 'Tahun Baru Imlek 2578 Kongzili', jenis: 'NASIONAL' },
+  { tanggal: '2027-03-08', nama: 'Hari Suci Nyepi (Tahun Baru Saka 1949)', jenis: 'NASIONAL' },
+  { tanggal: '2027-03-09', nama: 'Cuti Bersama Hari Raya Idul Fitri 1448 H', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2027-03-10', nama: 'Hari Raya Idul Fitri 1448 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2027-03-11', nama: 'Hari Raya Idul Fitri 1448 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2027-03-12', nama: 'Cuti Bersama Hari Raya Idul Fitri 1448 H', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2027-03-15', nama: 'Cuti Bersama Hari Raya Idul Fitri 1448 H', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2027-03-25', nama: 'Cuti Bersama Wafat Yesus Kristus', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2027-03-26', nama: 'Wafat Yesus Kristus', jenis: 'NASIONAL' },
+  { tanggal: '2027-03-28', nama: 'Kebangkitan Yesus Kristus (Paskah)', jenis: 'NASIONAL' },
+  { tanggal: '2027-05-01', nama: 'Hari Buruh Internasional', jenis: 'NASIONAL' },
+  { tanggal: '2027-05-06', nama: 'Kenaikan Yesus Kristus', jenis: 'NASIONAL' },
+  { tanggal: '2027-05-17', nama: 'Hari Raya Idul Adha 1448 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2027-05-18', nama: 'Cuti Bersama Hari Raya Idul Adha 1448 H', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2027-05-19', nama: 'Cuti Bersama Hari Raya Waisak 2571 BE', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2027-05-20', nama: 'Hari Raya Waisak 2571 BE', jenis: 'NASIONAL' },
+  { tanggal: '2027-06-01', nama: 'Hari Lahir Pancasila', jenis: 'NASIONAL' },
+  { tanggal: '2027-06-06', nama: 'Tahun Baru Islam 1 Muharam 1449 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2027-08-15', nama: 'Maulid Nabi Muhammad SAW 1449 Hijriah', jenis: 'NASIONAL' },
+  { tanggal: '2027-08-17', nama: 'Hari Proklamasi Kemerdekaan RI', jenis: 'NASIONAL' },
+  { tanggal: '2027-12-24', nama: 'Cuti Bersama Hari Raya Natal', jenis: 'CUTI_BERSAMA' },
+  { tanggal: '2027-12-25', nama: 'Hari Raya Natal', jenis: 'NASIONAL' },
+  { tanggal: '2027-12-26', nama: 'Isra Mikraj Nabi Muhammad SAW 1449 Hijriah', jenis: 'NASIONAL' }
 ];
 
 function normalizeOfficeName_(val, fallback) {
@@ -97,10 +100,18 @@ function getOrCreateSheets() {
     pengaturan.appendRow(['late_tolerance_minutes', '15']);
     pengaturan.appendRow(['work_days', 'Senin - Jumat']);
     pengaturan.appendRow(['weekend_holiday', 'YA']);
+    pengaturan.appendRow(['subuh_berkah_enabled', 'TIDAK']);
+    pengaturan.appendRow(['subuh_berkah_start', '04:30']);
+    pengaturan.appendRow(['subuh_berkah_end', '06:00']);
+    pengaturan.appendRow(['subuh_berkah_note', 'Sholat Subuh Berjamaah']);
     pengaturan.setFrozenRows(1);
   } else {
     const pRows = pengaturan.getDataRange().getValues();
     let hasWeekendKey = false;
+    let hasSubuhEnabled = false;
+    let hasSubuhStart = false;
+    let hasSubuhEnd = false;
+    let hasSubuhNote = false;
     for (let i = 1; i < pRows.length; i++) {
       const k = String(pRows[i][0]).trim();
       if (k === 'office_name') {
@@ -109,10 +120,34 @@ function getOrCreateSheets() {
         if (fixedName !== curName) pengaturan.getRange(i + 1, 2).setValue(fixedName);
       } else if (k === 'weekend_holiday') {
         hasWeekendKey = true;
+      } else if (k === 'subuh_berkah_enabled') {
+        hasSubuhEnabled = true;
+      } else if (k === 'subuh_berkah_start') {
+        hasSubuhStart = true;
+      } else if (k === 'subuh_berkah_end') {
+        hasSubuhEnd = true;
+      } else if (k === 'subuh_berkah_note') {
+        hasSubuhNote = true;
       }
     }
     if (!hasWeekendKey) {
       pengaturan.appendRow(['weekend_holiday', 'YA']);
+    }
+    if (!hasSubuhEnabled) {
+      pengaturan.appendRow(['subuh_berkah_enabled', 'TIDAK']);
+    }
+    if (!hasSubuhStart) {
+      const nr1 = pengaturan.getLastRow() + 1;
+      pengaturan.getRange(nr1, 1).setValue('subuh_berkah_start');
+      pengaturan.getRange(nr1, 2).setNumberFormat('@').setValue('04:30');
+    }
+    if (!hasSubuhEnd) {
+      const nr2 = pengaturan.getLastRow() + 1;
+      pengaturan.getRange(nr2, 1).setValue('subuh_berkah_end');
+      pengaturan.getRange(nr2, 2).setNumberFormat('@').setValue('06:00');
+    }
+    if (!hasSubuhNote) {
+      pengaturan.appendRow(['subuh_berkah_note', 'Sholat Subuh Berjamaah']);
     }
   }
 
@@ -128,7 +163,11 @@ function getOrCreateSheets() {
     libur = ss.insertSheet(SHEET_LIBUR);
     libur.appendRow(['id', 'tanggal', 'nama', 'jenis', 'status', 'created_at']);
     libur.setFrozenRows(1);
-    seedNationalHolidays2026_(libur);
+    seedNationalHolidays2027_(libur);
+    writeSettingValue_(pengaturan, 'holiday_seed_version', HOLIDAY_SEED_VERSION_);
+  } else if (readSettingValue_(pengaturan, 'holiday_seed_version') !== HOLIDAY_SEED_VERSION_) {
+    replaceLegacy2026With2027_(libur);
+    writeSettingValue_(pengaturan, 'holiday_seed_version', HOLIDAY_SEED_VERSION_);
   }
 
   return { ss, absensi, pegawai, pengaturan, izin, libur };
@@ -591,28 +630,39 @@ function doPost(e) {
       });
     }
 
-    if (action === 'checkin' || action === 'checkout') {
+    if (action === 'checkin' || action === 'checkout' || action === 'subuh_berkah') {
       const id = body.id || Utilities.getUuid();
       const tz = Session.getScriptTimeZone();
       const now = new Date();
       const dateStr = body.date || Utilities.formatDate(now, tz, 'yyyy-MM-dd');
       const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
-      const tipe = (action === 'checkout') ? 'PULANG' : 'MASUK';
+      const isSubuh = (action === 'subuh_berkah' || String(body.type || '').toUpperCase() === 'SUBUH_BERKAH');
+      const tipe = isSubuh ? 'SUBUH_BERKAH' : ((action === 'checkout') ? 'PULANG' : 'MASUK');
       const cleanNip = String(body.nip || '-').trim();
 
       const config = resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, dateStr, izin, libur);
-      if (config.isHoliday) {
-        return jsonResponse({
-          ok: false,
-          isHoliday: true,
-          message: 'Selamat Berlibur! Hari ini ' + (config.holidayName || 'Hari Libur') + '. Presensi tidak diperlukan.'
-        });
-      }
-      if (config.isOnLeave) {
-        return jsonResponse({
-          ok: false,
-          message: 'Presensi tidak diperlukan. Anda sedang dalam status Cuti (' + config.assignmentStart + ' s/d ' + config.assignmentEnd + ').'
-        });
+      if (isSubuh) {
+        if (!config.subuhBerkahEnabled) {
+          return jsonResponse({ ok: false, message: 'Absen Subuh Berkah sedang tidak diaktifkan oleh Administrator.' });
+        }
+        const subuhCheck = validateSubuhWindow_(timeStr, config.subuhBerkahStart, config.subuhBerkahEnd);
+        if (!subuhCheck.ok) {
+          return jsonResponse({ ok: false, message: subuhCheck.message });
+        }
+      } else {
+        if (config.isHoliday) {
+          return jsonResponse({
+            ok: false,
+            isHoliday: true,
+            message: 'Selamat Berlibur! Hari ini ' + (config.holidayName || 'Hari Libur') + '. Presensi tidak diperlukan.'
+          });
+        }
+        if (config.isOnLeave) {
+          return jsonResponse({
+            ok: false,
+            message: 'Presensi tidak diperlukan. Anda sedang dalam status Cuti (' + config.assignmentStart + ' s/d ' + config.assignmentEnd + ').'
+          });
+        }
       }
       const geo = checkGeofence_(body.latitude, body.longitude, config);
       if (!geo.ok) {
@@ -628,7 +678,7 @@ function doPost(e) {
         }
         const dup = findExistingAttendance_(absensi, cleanNip, dateStr, tipe);
         if (dup) {
-          const lbl = tipe === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk';
+          const lbl = isSubuh ? 'Subuh Berkah' : (tipe === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk');
           return jsonResponse({
             ok: false,
             duplicate: true,
@@ -643,12 +693,12 @@ function doPost(e) {
 
         const isDL = Boolean(config.allowAnyLocation);
         const radiusStatus = isDL ? 'DINAS_LUAR' : 'DALAM_RADIUS';
-        const attendanceStatus = isDL
-          ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR')
-          : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes));
-        const finalNote = isDL
-          ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]'))
-          : (body.note || '');
+        const attendanceStatus = isSubuh
+          ? 'SUBUH_BERKAH'
+          : (isDL ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR') : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes)));
+        const finalNote = isSubuh
+          ? (body.note ? ('[Subuh Berkah] ' + body.note) : (config.subuhBerkahNote ? ('[Subuh Berkah] ' + config.subuhBerkahNote) : '[Subuh Berkah]'))
+          : (isDL ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]')) : (body.note || ''));
 
         absensi.appendRow([
           id,
@@ -1003,11 +1053,21 @@ function webSeedNationalHolidays(authArg) {
     return { ok: false, requiresAuth: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
   }
   const { libur, pengaturan } = getOrCreateSheets();
-  const added = seedNationalHolidays2026_(libur);
+  const res = replaceLegacy2026With2027_(libur);
+  writeSettingValue_(pengaturan, 'holiday_seed_version', HOLIDAY_SEED_VERSION_);
+  let msg = 'Semua hari libur nasional & cuti bersama 2027 sudah lengkap.';
+  if (res.removed > 0 && res.added > 0) {
+    msg = res.removed + ' jadwal libur 2026 diganti dengan ' + res.added + ' hari libur nasional & cuti bersama 2027.';
+  } else if (res.added > 0) {
+    msg = res.added + ' hari libur nasional & cuti bersama 2027 berhasil ditambahkan.';
+  } else if (res.removed > 0) {
+    msg = res.removed + ' jadwal libur 2026 lama dibersihkan. Daftar libur 2027 sudah lengkap.';
+  }
   return {
     ok: true,
-    added: added,
-    message: added > 0 ? (added + ' hari libur nasional & cuti bersama 2026 berhasil ditambahkan.') : 'Semua hari libur nasional 2026 sudah lengkap.',
+    added: res.added,
+    removed: res.removed,
+    message: msg,
     weekendHoliday: readWeekendHolidaySetting_(pengaturan),
     holidays: listHolidays_(libur)
   };
@@ -1095,22 +1155,33 @@ function webSubmitAttendance(body) {
     const now = new Date();
     const dateStr = body.date || Utilities.formatDate(now, tz, 'yyyy-MM-dd');
     const timeStr = body.time || Utilities.formatDate(now, tz, 'HH:mm:ss');
-    const tipe = (body.type === 'PULANG') ? 'PULANG' : 'MASUK';
+    const isSubuh = (String(body.type || '').toUpperCase() === 'SUBUH_BERKAH');
+    const tipe = isSubuh ? 'SUBUH_BERKAH' : ((body.type === 'PULANG') ? 'PULANG' : 'MASUK');
     const cleanNip = String(body.nip || '-').trim();
 
     const config = resolveEmployeeConfig_(pegawai, pengaturan, cleanNip, dateStr, izin, libur);
-    if (config.isHoliday) {
-      return {
-        ok: false,
-        isHoliday: true,
-        message: 'Selamat Berlibur! Hari ini ' + (config.holidayName || 'Hari Libur') + '. Presensi tidak diperlukan.'
-      };
-    }
-    if (config.isOnLeave) {
-      return {
-        ok: false,
-        message: 'Presensi tidak diperlukan. Anda sedang dalam status Cuti (' + config.assignmentStart + ' s/d ' + config.assignmentEnd + ').'
-      };
+    if (isSubuh) {
+      if (!config.subuhBerkahEnabled) {
+        return { ok: false, message: 'Absen Subuh Berkah sedang tidak diaktifkan oleh Administrator.' };
+      }
+      const subuhCheck = validateSubuhWindow_(timeStr, config.subuhBerkahStart, config.subuhBerkahEnd);
+      if (!subuhCheck.ok) {
+        return { ok: false, message: subuhCheck.message };
+      }
+    } else {
+      if (config.isHoliday) {
+        return {
+          ok: false,
+          isHoliday: true,
+          message: 'Selamat Berlibur! Hari ini ' + (config.holidayName || 'Hari Libur') + '. Presensi tidak diperlukan.'
+        };
+      }
+      if (config.isOnLeave) {
+        return {
+          ok: false,
+          message: 'Presensi tidak diperlukan. Anda sedang dalam status Cuti (' + config.assignmentStart + ' s/d ' + config.assignmentEnd + ').'
+        };
+      }
     }
     const geo = checkGeofence_(body.latitude, body.longitude, config);
     if (!geo.ok) {
@@ -1126,7 +1197,7 @@ function webSubmitAttendance(body) {
       }
       const dup = findExistingAttendance_(absensi, cleanNip, dateStr, tipe);
       if (dup) {
-        const lbl = tipe === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk';
+        const lbl = isSubuh ? 'Subuh Berkah' : (tipe === 'PULANG' ? 'Check-Out Pulang' : 'Check-In Masuk');
         return {
           ok: false,
           duplicate: true,
@@ -1141,12 +1212,12 @@ function webSubmitAttendance(body) {
 
       const isDL = Boolean(config.allowAnyLocation);
       const radiusStatus = isDL ? 'DINAS_LUAR' : 'DALAM_RADIUS';
-      const attendanceStatus = isDL
-        ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR')
-        : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes));
-      const finalNote = isDL
-        ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]'))
-        : (body.note || '');
+      const attendanceStatus = isSubuh
+        ? 'SUBUH_BERKAH'
+        : (isDL ? (tipe === 'PULANG' ? 'PULANG' : 'DINAS_LUAR') : (body.attendanceStatus || computeStatus(tipe, timeStr, config.workStart, config.lateToleranceMinutes)));
+      const finalNote = isSubuh
+        ? (body.note ? ('[Subuh Berkah] ' + body.note) : (config.subuhBerkahNote ? ('[Subuh Berkah] ' + config.subuhBerkahNote) : '[Subuh Berkah]'))
+        : (isDL ? (body.note ? ('[Dinas Luar] ' + body.note) : (config.assignmentNote ? ('[Dinas Luar] ' + config.assignmentNote) : '[Dinas Luar]')) : (body.note || ''));
 
       absensi.appendRow([
         id, dateStr, cleanNip, body.nama || 'Pegawai',
@@ -1585,7 +1656,49 @@ function deleteHoliday_(liburSheet, id) {
   return { ok: false, message: 'Data hari libur tidak ditemukan.' };
 }
 
-function seedNationalHolidays2026_(liburSheet) {
+function readSettingValue_(pengaturanSheet, key) {
+  if (!pengaturanSheet) return '';
+  const data = pengaturanSheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0] || '').trim() === key) {
+      return String(data[i][1] || '').trim();
+    }
+  }
+  return '';
+}
+
+function writeSettingValue_(pengaturanSheet, key, value) {
+  if (!pengaturanSheet) return;
+  const data = pengaturanSheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0] || '').trim() === key) {
+      pengaturanSheet.getRange(i + 1, 2).setValue(value);
+      return;
+    }
+  }
+  const nr = pengaturanSheet.getLastRow() + 1;
+  pengaturanSheet.getRange(nr, 1).setValue(key);
+  pengaturanSheet.getRange(nr, 2).setValue(value);
+}
+
+function replaceLegacy2026With2027_(liburSheet) {
+  const rows = liburSheet.getDataRange().getDisplayValues();
+  let removed = 0;
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const id = String(rows[i][0] || '').trim();
+    const tanggal = String(rows[i][1] || '').trim().slice(0, 10);
+    const jenis = String(rows[i][3] || 'NASIONAL').trim().toUpperCase();
+    const isLegacy2026Seed = tanggal.indexOf('2026-') === 0 && id === ('HOL-' + tanggal) && (jenis === 'NASIONAL' || jenis === 'CUTI_BERSAMA');
+    if (isLegacy2026Seed) {
+      liburSheet.deleteRow(i + 1);
+      removed++;
+    }
+  }
+  const added = seedNationalHolidays2027_(liburSheet);
+  return { removed: removed, added: added };
+}
+
+function seedNationalHolidays2027_(liburSheet) {
   const existing = listHolidays_(liburSheet);
   const existingDates = {};
   for (let i = 0; i < existing.length; i++) {
@@ -1593,8 +1706,8 @@ function seedNationalHolidays2026_(liburSheet) {
   }
   let added = 0;
   const nowIso = new Date().toISOString();
-  for (let j = 0; j < DEFAULT_HOLIDAYS_2026_.length; j++) {
-    const h = DEFAULT_HOLIDAYS_2026_[j];
+  for (let j = 0; j < DEFAULT_HOLIDAYS_2027_.length; j++) {
+    const h = DEFAULT_HOLIDAYS_2027_[j];
     if (existingDates[h.tanggal]) continue;
     const nr = liburSheet.getLastRow() + 1;
     liburSheet.getRange(nr, 2).setNumberFormat('@');
@@ -1861,12 +1974,34 @@ function computeStatus(tipe, timeStr, workStart, lateToleranceMinutes) {
   return (checkMins <= startMins) ? 'TEPAT_WAKTU' : 'TERLAMBAT';
 }
 
+function validateSubuhWindow_(timeStr, startHhmm, endHhmm) {
+  const s = normalizeHhmm_(startHhmm, '04:30');
+  const e = normalizeHhmm_(endHhmm, '06:00');
+  const t = normalizeHhmm_(timeStr, '');
+  if (!t) return { ok: true };
+  const tm = t.split(':');
+  const sm = s.split(':');
+  const em = e.split(':');
+  const tMin = Number(tm[0]) * 60 + Number(tm[1]);
+  const sMin = Number(sm[0]) * 60 + Number(sm[1]);
+  const eMin = Number(em[0]) * 60 + Number(em[1]);
+  if (tMin < sMin || tMin > eMin) {
+    return {
+      ok: false,
+      message: 'Presensi Subuh Berkah hanya dibuka pada pukul ' + s + ' – ' + e + ' WITA.'
+    };
+  }
+  return { ok: true };
+}
+
 function readOfficeConfig(pengaturanSheet) {
   const rows = pengaturanSheet.getDataRange().getDisplayValues();
   const map = {};
   for (let i = 1; i < rows.length; i++) {
     map[String(rows[i][0]).trim()] = String(rows[i][1] || '').trim();
   }
+  const subuhRaw = String(map['subuh_berkah_enabled'] || 'TIDAK').trim().toUpperCase();
+  const subuhOn = (subuhRaw === 'YA' || subuhRaw === 'TRUE' || subuhRaw === '1' || subuhRaw === 'AKTIF');
   return {
     officeName: normalizeOfficeName_(map['office_name'], DEFAULT_OFFICE_NAME),
     latitude: safeNum_(map['office_lat'], -0.897553),
@@ -1875,11 +2010,19 @@ function readOfficeConfig(pengaturanSheet) {
     workStart: normalizeHhmm_(map['work_start'], '08:00'),
     workEnd: normalizeHhmm_(map['work_end'], '16:00'),
     lateToleranceMinutes: Math.max(0, Math.round(safeNum_(map['late_tolerance_minutes'], 15))),
-    workDays: map['work_days'] || 'Senin - Jumat'
+    workDays: map['work_days'] || 'Senin - Jumat',
+    subuhBerkahEnabled: subuhOn,
+    subuhBerkahStart: normalizeHhmm_(map['subuh_berkah_start'], '04:30'),
+    subuhBerkahEnd: normalizeHhmm_(map['subuh_berkah_end'], '06:00'),
+    subuhBerkahNote: String(map['subuh_berkah_note'] || 'Sholat Subuh Berjamaah').trim()
   };
 }
 
 function saveOfficeConfig(pengaturanSheet, body) {
+  const subuhProvided = (body.subuhBerkahEnabled !== undefined && body.subuhBerkahEnabled !== null && body.subuhBerkahEnabled !== '');
+  const subuhFlag = subuhProvided
+    ? ((body.subuhBerkahEnabled === true || String(body.subuhBerkahEnabled).toUpperCase() === 'YA' || String(body.subuhBerkahEnabled).toUpperCase() === 'TRUE' || String(body.subuhBerkahEnabled).toUpperCase() === 'AKTIF' || String(body.subuhBerkahEnabled) === '1') ? 'YA' : 'TIDAK')
+    : '';
   const updates = {
     office_name: body.officeName ? normalizeOfficeName_(body.officeName, DEFAULT_OFFICE_NAME) : '',
     office_lat: body.latitude,
@@ -1888,18 +2031,24 @@ function saveOfficeConfig(pengaturanSheet, body) {
     work_start: body.workStart ? normalizeHhmm_(body.workStart, '08:00') : '',
     work_end: body.workEnd ? normalizeHhmm_(body.workEnd, '16:00') : '',
     late_tolerance_minutes: body.lateToleranceMinutes,
-    work_days: body.workDays
+    work_days: body.workDays,
+    subuh_berkah_enabled: subuhFlag,
+    subuh_berkah_start: body.subuhBerkahStart ? normalizeHhmm_(body.subuhBerkahStart, '04:30') : '',
+    subuh_berkah_end: body.subuhBerkahEnd ? normalizeHhmm_(body.subuhBerkahEnd, '06:00') : '',
+    subuh_berkah_note: (body.subuhBerkahNote !== undefined && body.subuhBerkahNote !== null) ? String(body.subuhBerkahNote).trim() : undefined
   };
   const data = pengaturanSheet.getDataRange().getValues();
   Object.keys(updates).forEach(function (k) {
-    if (updates[k] === undefined || updates[k] === null || updates[k] === '') return;
-    const isTextTime = (k === 'work_start' || k === 'work_end');
+    const val = updates[k];
+    if (val === undefined || val === null) return;
+    if (val === '' && k !== 'subuh_berkah_note') return;
+    const isTextTime = (k === 'work_start' || k === 'work_end' || k === 'subuh_berkah_start' || k === 'subuh_berkah_end');
     let found = false;
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim() === k) {
         const cell = pengaturanSheet.getRange(i + 1, 2);
         if (isTextTime) cell.setNumberFormat('@');
-        cell.setValue(updates[k]);
+        cell.setValue(val);
         found = true;
         break;
       }
@@ -1909,7 +2058,7 @@ function saveOfficeConfig(pengaturanSheet, body) {
       pengaturanSheet.getRange(nr, 1).setValue(k);
       const cell = pengaturanSheet.getRange(nr, 2);
       if (isTextTime) cell.setNumberFormat('@');
-      cell.setValue(updates[k]);
+      cell.setValue(val);
     }
   });
 }
@@ -1958,6 +2107,7 @@ function buildReportRange(absensiSheet, startDate, endDate, statusFilter, divisi
     if (statusFilter === 'TEPAT_WAKTU' && status !== 'TEPAT_WAKTU') continue;
     if (statusFilter === 'TERLAMBAT' && status !== 'TERLAMBAT') continue;
     if (statusFilter === 'DINAS_LUAR' && status !== 'DINAS_LUAR' && radStr !== 'DINAS_LUAR') continue;
+    if (statusFilter === 'SUBUH_BERKAH' && status !== 'SUBUH_BERKAH' && String(r[6]) !== 'SUBUH_BERKAH') continue;
     if (statusFilter === 'PULANG' && String(r[6]) !== 'PULANG') continue;
     if (statusFilter === 'LUAR_RADIUS' && inside) continue;
 
@@ -2280,6 +2430,18 @@ function buildAdminHtml_() {
     'label.field{display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:6px}',
     'input,select{width:100%;padding:10.5px 13px;border:1px solid #DCE3EE;border-radius:12px;font-family:inherit;font-size:13.5px;background:#fff;color:var(--text);transition:border-color .15s,box-shadow .15s}',
     'input:focus,select:focus{outline:none;border-color:#4F5AE8;box-shadow:0 0 0 3px rgba(79,90,232,.14)}',
+    'input:disabled,select:disabled{background:#F1F5F9;color:#94A3B8;cursor:not-allowed}',
+    '.subuh-card{margin-top:16px;border:1px solid #E2E8F0;background:linear-gradient(135deg,#FFFFFF 0%,#FFFDF5 100%)}',
+    '.subuh-card.is-on{border-color:#A7F3D0;background:linear-gradient(135deg,#FFFFFF 0%,#F0FDF9 100%)}',
+    '.subuh-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--border);margin-bottom:16px}',
+    '.subuh-card.is-on .subuh-toggle-row{background:#ECFDF5;border-color:#A7F3D0}',
+    '.toggle-wrap{display:inline-flex;align-items:center;gap:10px;cursor:pointer;min-height:48px;padding:0 4px;user-select:none}',
+    '.toggle-wrap input{position:absolute;opacity:0;width:0;height:0}',
+    '.toggle-track{position:relative;width:50px;height:28px;border-radius:99px;background:#CBD5E1;transition:background .2s;flex-shrink:0}',
+    '.toggle-track:before{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(15,23,42,.22);transition:transform .2s}',
+    '.toggle-wrap input:checked + .toggle-track{background:#10B981}',
+    '.toggle-wrap input:checked + .toggle-track:before{transform:translateX(22px)}',
+    '.toggle-lbl{font-size:13px;font-weight:800;color:var(--text)}',
     '.search-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}',
     '.search-input-wrap{position:relative;flex:1;min-width:220px;max-width:420px}',
     '.search-input-wrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#94A3B8;pointer-events:none}',
@@ -2424,7 +2586,7 @@ function buildAdminHtml_() {
     '<div class="chart-card"><div class="chart-head"><span class="chart-title">Tren Presensi Terfilter</span><div class="chart-legend"><span><i class="leg-dot" style="background:#10B981"></i>Tepat Waktu</span><span><i class="leg-dot" style="background:#F59E0B"></i>Terlambat</span><span><i class="leg-dot" style="background:#4F5AE8"></i>Lainnya</span></div></div><div id="trendChartWrap" style="width:100%;min-height:175px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px">Menunggu data laporan...</div></div>',
     '</div>',
     '<div class="card no-print"><div class="card-title"><span>Filter Laporan Kehadiran Pegawai</span><button class="btn btn-outline btn-sm" onclick="loadReport()">Muat Ulang</button></div>',
-    '<div class="grid"><div><label class="field">Dari Tanggal</label><input type="date" id="fStart"></div><div><label class="field">Sampai Tanggal</label><input type="date" id="fEnd"></div><div><label class="field">Bidang / Unit</label><select id="fDiv"><option value="ALL">Semua Unit</option></select></div><div><label class="field">Status</label><select id="fStatus"><option value="ALL">Semua Status</option><option value="TEPAT_WAKTU">Tepat Waktu</option><option value="TERLAMBAT">Terlambat</option><option value="DINAS_LUAR">Dinas Luar</option><option value="PULANG">Check-Out Pulang</option><option value="LUAR_RADIUS">Di Luar Radius GPS</option></select></div><div><label class="field">Cari Nama / NIP Pegawai</label><input type="text" id="fSearch" placeholder="Ketik nama atau NIP..."></div></div>',
+    '<div class="grid"><div><label class="field">Dari Tanggal</label><input type="date" id="fStart"></div><div><label class="field">Sampai Tanggal</label><input type="date" id="fEnd"></div><div><label class="field">Bidang / Unit</label><select id="fDiv"><option value="ALL">Semua Unit</option></select></div><div><label class="field">Status</label><select id="fStatus"><option value="ALL">Semua Status</option><option value="TEPAT_WAKTU">Tepat Waktu</option><option value="TERLAMBAT">Terlambat</option><option value="SUBUH_BERKAH">Subuh Berkah</option><option value="DINAS_LUAR">Dinas Luar</option><option value="PULANG">Check-Out Pulang</option><option value="LUAR_RADIUS">Di Luar Radius GPS</option></select></div><div><label class="field">Cari Nama / NIP Pegawai</label><input type="text" id="fSearch" placeholder="Ketik nama atau NIP..."></div></div>',
     '<div class="btn-row"><button class="btn btn-primary" onclick="loadReport()">Tampilkan Laporan</button><button class="btn btn-emerald-solid" onclick="printReport()">Cetak Laporan (Print / PDF)</button><button class="btn btn-outline" onclick="exportCsv()">Ekspor CSV</button></div></div>',
     '<div class="card"><div class="card-title no-print"><span>Data Kehadiran Pegawai</span><span class="badge b-navy mono" id="reportCountLabel">0 baris</span></div>',
     '<div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>NIP</th><th>Nama Pegawai &amp; Unit</th><th>Tipe</th><th>Waktu</th><th>Lokasi GPS &amp; Jarak</th><th>Status</th><th class="selfie-col">Selfie</th><th>Catatan</th></tr></thead><tbody id="reportBody"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Memuat data...</td></tr></tbody></table></div></div>',
@@ -2474,7 +2636,7 @@ function buildAdminHtml_() {
     '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Cuti Bersama / Lokal</div><div class="kpi-ico indigo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/></svg></div></div><div class="kpi-val c-indigo" id="hkOther">0</div><div class="kpi-sub">Cuti bersama &amp; libur daerah</div></div>',
     '<div class="kpi-card"><div class="kpi-top"><div class="kpi-label">Akhir Pekan</div><div class="kpi-ico amber"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="5"/></svg></div></div><div class="kpi-val c-amber" id="hkWeekend" style="font-size:20px">Libur</div><div class="kpi-sub">Sabtu &amp; Minggu otomatis</div></div>',
     '</div>',
-    '<div class="card" style="margin-bottom:16px"><div class="card-title"><span>Pengaturan Hari Libur Akhir Pekan (Sabtu &amp; Minggu)</span><button class="btn btn-outline btn-sm" onclick="seedNationalHolidays()">Muat Libur Nasional 2026</button></div>',
+    '<div class="card" style="margin-bottom:16px"><div class="card-title"><span>Pengaturan Hari Libur Akhir Pekan (Sabtu &amp; Minggu)</span><button class="btn btn-outline btn-sm" onclick="seedNationalHolidays()">Muat Libur Nasional 2027</button></div>',
     '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px"><div style="font-size:12.5px;color:var(--muted);max-width:560px">Saat aktif, aplikasi pegawai otomatis menampilkan <b>"Selamat Berlibur"</b> setiap hari Sabtu, Minggu, serta pada tanggal libur nasional/cuti bersama/lokal yang aktif di bawah ini.</div><div style="display:flex;align-items:center;gap:8px"><select id="cfgWeekendHoliday" style="min-width:190px"><option value="YA">Sabtu &amp; Minggu = Libur</option><option value="TIDAK">Sabtu &amp; Minggu = Masuk</option></select><button class="btn btn-primary btn-sm" onclick="saveWeekendHoliday()">Simpan</button></div></div></div>',
     '<div class="card"><div class="card-title"><span>Daftar Hari Libur Nasional, Cuti Bersama &amp; Lokal</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge b-navy mono" id="holCountLabel">0 hari</span><button class="btn btn-outline btn-sm" onclick="loadHolidays()">Muat Ulang</button><button class="btn btn-primary btn-sm" onclick="openHolidayModal()">+ Tambah Hari Libur</button></div></div>',
     '<div class="search-bar"><div class="search-input-wrap"><svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="holSearch" placeholder="Cari tanggal atau nama hari libur..." oninput="renderHolidays()"></div>',
@@ -2484,7 +2646,12 @@ function buildAdminHtml_() {
     '<div id="tab-waktu" class="panel"><div class="card"><div class="card-title"><span>Pengaturan Jam Kerja &amp; Toleransi Keterlambatan (Default Kantor)</span></div>',
     '<p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Jadwal ini berlaku otomatis bagi seluruh pegawai kecuali pegawai yang memiliki jam shift khusus di menu Data Pegawai.</p>',
     '<div class="grid-2"><div><label class="field">Jam Masuk Kerja</label><input type="time" id="cfgWorkStart" value="08:00"></div><div><label class="field">Jam Pulang Kerja</label><input type="time" id="cfgWorkEnd" value="16:00"></div><div><label class="field">Toleransi Terlambat (Menit)</label><input type="number" id="cfgTolerance" min="0" max="120" value="15"></div><div><label class="field">Hari Kerja Aktif</label><select id="cfgWorkDays"><option value="Senin - Jumat">Senin - Jumat (5 Hari)</option><option value="Senin - Sabtu">Senin - Sabtu (6 Hari)</option><option value="Shift Harian">Setiap Hari (Shift)</option></select></div></div>',
-    '<div class="btn-row" style="margin-top:20px"><button class="btn btn-primary" onclick="saveSettings()">Simpan Pengaturan Waktu ke Sheets</button></div></div></div>',
+    '<div class="btn-row" style="margin-top:20px"><button class="btn btn-primary" onclick="saveSettings()">Simpan Pengaturan Waktu ke Sheets</button></div></div>',
+    '<div class="card subuh-card" id="subuhCard"><div class="card-title"><span style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" style="color:#D97706" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>Program Absen &ldquo;Subuh Berkah&rdquo;</span><span class="badge b-out" id="subuhStatusBadge">NONAKTIF</span></div>',
+    '<p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Aktifkan sesi presensi khusus pagi hari bagi pegawai Satpol PP Prov. Sulteng yang mengikuti kegiatan Subuh Berkah.</p>',
+    '<div class="subuh-toggle-row"><div><div style="font-size:13.5px;font-weight:800;color:var(--text)">Status Absen Subuh Berkah</div><div id="subuhHintText" style="font-size:12px;color:var(--muted);margin-top:2px">Saat ini nonaktif. Geser sakelar untuk mengaktifkan.</div></div><label class="toggle-wrap" for="cfgSubuhEnabled"><input type="checkbox" id="cfgSubuhEnabled" onchange="onToggleSubuhBerkah()"><span class="toggle-track"></span><span class="toggle-lbl" id="subuhToggleLbl">Nonaktif</span></label></div>',
+    '<div class="grid-3"><div><label class="field">Jam Mulai Subuh Berkah</label><input type="time" id="cfgSubuhStart" value="04:30"></div><div><label class="field">Jam Selesai Subuh Berkah</label><input type="time" id="cfgSubuhEnd" value="06:00"></div><div><label class="field">Keterangan Kegiatan</label><input type="text" id="cfgSubuhNote" placeholder="Sholat Subuh Berjamaah"></div></div>',
+    '<div class="btn-row" style="margin-top:18px"><button class="btn btn-emerald-solid" onclick="saveSettings()">Simpan Pengaturan Subuh Berkah</button></div></div></div>',
     /* TAB 5: LOKASI GEOFENCE */
     '<div id="tab-lokasi" class="panel"><div class="card"><div class="card-title"><span>Pengaturan Titik Geofence &amp; Radius Kantor Utama</span></div>',
     '<p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Pegawai hanya dapat melakukan presensi di dalam radius titik ini (kecuali pos khusus atau status Dinas Luar).</p>',
@@ -2579,7 +2746,9 @@ function buildAdminHtml_() {
     'function handleSessionExpired(){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}closeEmpModal();closeLeaveModal();closeHolidayModal();closeAccountModal();showLoginScreen("Sesi login Anda telah berakhir. Silakan masuk kembali.");}',
     'function initPortal(silentFail){google.script.run.withSuccessHandler(function(res){if(!res){showLoginScreen(silentFail?"":"Gagal membaca respons dashboard dari server. Coba refresh atau Deploy versi baru di Apps Script.");return;}if(!res.ok){if(res.needsSetup)NEEDS_SETUP=true;if(res.requiresAuth){ADMIN_TOKEN="";try{sessionStorage.removeItem(SESS_KEY);}catch(e){}}showLoginScreen(silentFail?"":(res.message||"Silakan login kembali."));return;}G("loginPass").value="";G("loginScreen").style.display="none";G("appShell").style.display="block";setAdminName(res.adminUsername||ADMIN_USER||"admin");TODAY_STR=res.today||"";G("ssName").textContent="Halo "+ADMIN_USER+", database: "+res.spreadsheetName;G("fStart").value=res.today;G("fEnd").value=res.today;G("lvStart").value=res.today;G("lvEnd").value=res.today;GLOBAL_CFG=res.config||{};applyConfigToUi(res.config);populateDivisions(res.divisions||[]);renderReport(res.summary,res.records);EMPLOYEES=res.employees||[];renderEmployees();renderDevices();populateLeaveEmpSelect();LEAVES=res.leaves||[];renderLeaves();HOLIDAYS=res.holidays||[];WEEKEND_HOLIDAY=(res.weekendHoliday!==false);renderHolidays();}).withFailureHandler(function(err){showLoginScreen("Error: "+err.message);}).webGetInitialData({adminToken:ADMIN_TOKEN});}',
     'function fmtHM(v,fb){var m=String(v||"").match(/\\b(\\d{1,2})[:.](\\d{2})\\b/);if(!m)return fb;return String(Number(m[1])).padStart(2,"0")+":"+m[2];}',
-    'function applyConfigToUi(cfg){if(!cfg)return;GLOBAL_CFG=cfg;var ws=fmtHM(cfg.workStart,"08:00"),we=fmtHM(cfg.workEnd,"16:00");G("officeBadge").textContent=cfg.officeName+" ("+ws+" – "+we+")";G("cfgWorkStart").value=ws;G("cfgWorkEnd").value=we;G("cfgTolerance").value=cfg.lateToleranceMinutes!=null?cfg.lateToleranceMinutes:15;G("cfgWorkDays").value=cfg.workDays||"Senin - Jumat";G("cfgOfficeName").value=cfg.officeName||"Kantor Satpol PP Prov. Sulteng";G("cfgRadius").value=cfg.radiusMeters||100;G("cfgLat").value=cfg.latitude||-0.897553;G("cfgLng").value=cfg.longitude||119.878073;}',
+    'function syncSubuhUi(on){var c=G("subuhCard"),b=G("subuhStatusBadge"),l=G("subuhToggleLbl"),h=G("subuhHintText"),s=G("cfgSubuhStart"),e=G("cfgSubuhEnd"),n=G("cfgSubuhNote");if(c)c.classList.toggle("is-on",Boolean(on));if(b){b.className="badge "+(on?"b-ok":"b-out");b.textContent=on?"AKTIF":"NONAKTIF";}if(l)l.textContent=on?"Aktif":"Nonaktif";if(s)s.disabled=!on;if(e)e.disabled=!on;if(n)n.disabled=!on;if(h)h.textContent=on?("Aktif setiap pukul "+fmtHM(s?s.value:"04:30","04:30")+" – "+fmtHM(e?e.value:"06:00","06:00")+" WITA."):"Saat ini nonaktif. Geser sakelar untuk mengaktifkan.";}',
+    'function onToggleSubuhBerkah(){var el=G("cfgSubuhEnabled"),on=Boolean(el&&el.checked);syncSubuhUi(on);var payload={adminToken:ADMIN_TOKEN,subuhBerkahEnabled:on?"YA":"TIDAK",subuhBerkahStart:G("cfgSubuhStart").value||"04:30",subuhBerkahEnd:G("cfgSubuhEnd").value||"06:00",subuhBerkahNote:G("cfgSubuhNote").value.trim()};google.script.run.withSuccessHandler(function(res){if(res&&res.ok){applyConfigToUi(res.config);showToast(on?"Absen Subuh Berkah diaktifkan.":"Absen Subuh Berkah dinonaktifkan.",true);}else{if(el)el.checked=!on;syncSubuhUi(!on);if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal mengubah status Subuh Berkah.",false);}}).withFailureHandler(function(err){if(el)el.checked=!on;syncSubuhUi(!on);showToast("Error: "+err.message,false);}).webSaveSettings(payload);}',
+    'function applyConfigToUi(cfg){if(!cfg)return;GLOBAL_CFG=cfg;var ws=fmtHM(cfg.workStart,"08:00"),we=fmtHM(cfg.workEnd,"16:00"),sbOn=Boolean(cfg.subuhBerkahEnabled),sbS=fmtHM(cfg.subuhBerkahStart,"04:30"),sbE=fmtHM(cfg.subuhBerkahEnd,"06:00");G("officeBadge").textContent=cfg.officeName+" ("+ws+" – "+we+")"+(sbOn?(" • Subuh Berkah "+sbS+"–"+sbE):"");G("cfgWorkStart").value=ws;G("cfgWorkEnd").value=we;G("cfgTolerance").value=cfg.lateToleranceMinutes!=null?cfg.lateToleranceMinutes:15;G("cfgWorkDays").value=cfg.workDays||"Senin - Jumat";if(G("cfgSubuhEnabled"))G("cfgSubuhEnabled").checked=sbOn;if(G("cfgSubuhStart"))G("cfgSubuhStart").value=sbS;if(G("cfgSubuhEnd"))G("cfgSubuhEnd").value=sbE;if(G("cfgSubuhNote"))G("cfgSubuhNote").value=cfg.subuhBerkahNote!=null?cfg.subuhBerkahNote:"Sholat Subuh Berjamaah";syncSubuhUi(sbOn);G("cfgOfficeName").value=cfg.officeName||"Kantor Satpol PP Prov. Sulteng";G("cfgRadius").value=cfg.radiusMeters||100;G("cfgLat").value=cfg.latitude||-0.897553;G("cfgLng").value=cfg.longitude||119.878073;}',
     'function populateDivisions(divs){var sel=G("fDiv");sel.innerHTML="<option value=\\"ALL\\">Semua Unit</option>";divs.forEach(function(d){var opt=document.createElement("option");opt.value=d;opt.textContent=d;sel.appendChild(opt);});}',
     'function switchTab(id,btn){document.querySelectorAll(".panel").forEach(function(p){p.classList.remove("active");});document.querySelectorAll(".nav-item[data-tab]").forEach(function(b){b.classList.remove("active");});G("tab-"+id).classList.add("active");if(btn)btn.classList.add("active");var meta=PAGE_META[id];if(meta){G("pageTitle").textContent=meta.title;G("ssName").textContent=meta.sub;}G("hdrExportBtn").style.display=id==="laporan"?"inline-flex":"none";G("hdrAddEmpBtn").style.display=id==="pegawai"?"inline-flex":"none";G("hdrAddLeaveBtn").style.display=id==="izin"?"inline-flex":"none";if(G("hdrAddHolidayBtn"))G("hdrAddHolidayBtn").style.display=id==="libur"?"inline-flex":"none";toggleSidebar(false);if(id==="pegawai")renderEmployees();if(id==="perangkat")renderDevices();if(id==="izin"){populateLeaveEmpSelect();renderLeaves();}if(id==="libur")renderHolidays();}',
     /* CUTI & DINAS LUAR */
@@ -2599,7 +2768,7 @@ function buildAdminHtml_() {
     'function closeHolidayModal(){G("holidayModal").classList.remove("open");}',
     'function resetHolidayForm(){G("holId").value="";G("holDate").value=TODAY_STR||"";G("holNama").value="";G("holJenis").value="NASIONAL";G("holStatus").value="AKTIF";G("holFormTitle").textContent="Tambah Hari Libur";G("holSaveBtn").textContent="Simpan Hari Libur";}',
     'function loadHolidays(){google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat hari libur",false);return;}HOLIDAYS=res.holidays||[];WEEKEND_HOLIDAY=(res.weekendHoliday!==false);renderHolidays();}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetHolidays({adminToken:ADMIN_TOKEN});}',
-    'function renderHolidays(){var tot=HOLIDAYS.length,nas=0,oth=0;HOLIDAYS.forEach(function(h){if(h.jenis==="NASIONAL")nas++;else oth++;});if(G("hkTotal"))G("hkTotal").textContent=tot;if(G("hkNas"))G("hkNas").textContent=nas;if(G("hkOther"))G("hkOther").textContent=oth;if(G("hkWeekend"))G("hkWeekend").textContent=WEEKEND_HOLIDAY?"Libur":"Masuk";if(G("cfgWeekendHoliday"))G("cfgWeekendHoliday").value=WEEKEND_HOLIDAY?"YA":"TIDAK";var q=((G("holSearch")&&G("holSearch").value)||"").toLowerCase().trim();var list=HOLIDAYS.filter(function(h){if(HOL_FILTER!=="ALL"&&h.jenis!==HOL_FILTER)return false;if(q&&(h.tanggal+" "+h.nama+" "+h.jenis).toLowerCase().indexOf(q)===-1)return false;return true;});if(G("holCountLabel"))G("holCountLabel").textContent=list.length+" hari";var tb=G("holBody");if(!tb)return;if(!list.length){tb.innerHTML="<tr><td colspan=\\"5\\"><div class=\\"empty-state\\"><div style=\\"font-weight:700;color:var(--text)\\">Belum ada daftar hari libur</div><div style=\\"font-size:12px;margin:4px 0 12px\\">Klik Muat Libur Nasional 2026 atau Tambah Hari Libur.</div></div></td></tr>";return;}tb.innerHTML=list.map(function(h){var jb=h.jenis==="NASIONAL"?"<span class=\\"badge b-ok\\">NASIONAL</span>":(h.jenis==="CUTI_BERSAMA"?"<span class=\\"badge b-late\\">CUTI BERSAMA</span>":"<span class=\\"badge b-navy\\">LOKAL</span>");var st=h.status==="AKTIF"?"<span class=\\"badge b-ok\\">Aktif</span>":"<span class=\\"badge b-out\\">Nonaktif</span>";var hid=esc(h.id).replace(/\'/g,"&#39;");var todayTag=(TODAY_STR&&h.tanggal===TODAY_STR)?" <span class=\\"badge b-late\\">Hari Ini</span>":"";return "<tr><td class=\\"mono\\"><b>"+esc(h.tanggal)+"</b>"+todayTag+"</td><td><b>"+esc(h.nama)+"</b></td><td>"+jb+"</td><td>"+st+"</td><td style=\\"text-align:right\\"><div style=\\"display:inline-flex;gap:6px\\"><button class=\\"btn btn-outline btn-sm\\" data-id=\\""+hid+"\\" onclick=\\"editHoliday(this.getAttribute(\'data-id\'))\\">Edit</button><button class=\\"btn btn-danger btn-sm\\" data-id=\\""+hid+"\\" onclick=\\"removeHoliday(this.getAttribute(\'data-id\'))\\">Hapus</button></div></td></tr>";}).join("");}',
+    'function renderHolidays(){var tot=HOLIDAYS.length,nas=0,oth=0;HOLIDAYS.forEach(function(h){if(h.jenis==="NASIONAL")nas++;else oth++;});if(G("hkTotal"))G("hkTotal").textContent=tot;if(G("hkNas"))G("hkNas").textContent=nas;if(G("hkOther"))G("hkOther").textContent=oth;if(G("hkWeekend"))G("hkWeekend").textContent=WEEKEND_HOLIDAY?"Libur":"Masuk";if(G("cfgWeekendHoliday"))G("cfgWeekendHoliday").value=WEEKEND_HOLIDAY?"YA":"TIDAK";var q=((G("holSearch")&&G("holSearch").value)||"").toLowerCase().trim();var list=HOLIDAYS.filter(function(h){if(HOL_FILTER!=="ALL"&&h.jenis!==HOL_FILTER)return false;if(q&&(h.tanggal+" "+h.nama+" "+h.jenis).toLowerCase().indexOf(q)===-1)return false;return true;});if(G("holCountLabel"))G("holCountLabel").textContent=list.length+" hari";var tb=G("holBody");if(!tb)return;if(!list.length){tb.innerHTML="<tr><td colspan=\\"5\\"><div class=\\"empty-state\\"><div style=\\"font-weight:700;color:var(--text)\\">Belum ada daftar hari libur</div><div style=\\"font-size:12px;margin:4px 0 12px\\">Klik Muat Libur Nasional 2027 atau Tambah Hari Libur.</div></div></td></tr>";return;}tb.innerHTML=list.map(function(h){var jb=h.jenis==="NASIONAL"?"<span class=\\"badge b-ok\\">NASIONAL</span>":(h.jenis==="CUTI_BERSAMA"?"<span class=\\"badge b-late\\">CUTI BERSAMA</span>":"<span class=\\"badge b-navy\\">LOKAL</span>");var st=h.status==="AKTIF"?"<span class=\\"badge b-ok\\">Aktif</span>":"<span class=\\"badge b-out\\">Nonaktif</span>";var hid=esc(h.id).replace(/\'/g,"&#39;");var todayTag=(TODAY_STR&&h.tanggal===TODAY_STR)?" <span class=\\"badge b-late\\">Hari Ini</span>":"";return "<tr><td class=\\"mono\\"><b>"+esc(h.tanggal)+"</b>"+todayTag+"</td><td><b>"+esc(h.nama)+"</b></td><td>"+jb+"</td><td>"+st+"</td><td style=\\"text-align:right\\"><div style=\\"display:inline-flex;gap:6px\\"><button class=\\"btn btn-outline btn-sm\\" data-id=\\""+hid+"\\" onclick=\\"editHoliday(this.getAttribute(\'data-id\'))\\">Edit</button><button class=\\"btn btn-danger btn-sm\\" data-id=\\""+hid+"\\" onclick=\\"removeHoliday(this.getAttribute(\'data-id\'))\\">Hapus</button></div></td></tr>";}).join("");}',
     'function editHoliday(id){var h=null;for(var i=0;i<HOLIDAYS.length;i++){if(HOLIDAYS[i].id===id){h=HOLIDAYS[i];break;}}if(!h)return;G("holId").value=h.id;G("holDate").value=h.tanggal;G("holNama").value=h.nama;G("holJenis").value=h.jenis||"NASIONAL";G("holStatus").value=h.status||"AKTIF";G("holFormTitle").textContent="Edit Hari Libur";G("holSaveBtn").textContent="Perbarui Hari Libur";G("holidayModal").classList.add("open");}',
     'function saveHoliday(){var payload={adminToken:ADMIN_TOKEN,id:G("holId").value.trim(),tanggal:G("holDate").value,nama:G("holNama").value.trim(),jenis:G("holJenis").value,status:G("holStatus").value};var b=G("holSaveBtn");b.disabled=true;google.script.run.withSuccessHandler(function(res){b.disabled=false;if(res&&res.ok){HOLIDAYS=res.holidays||[];WEEKEND_HOLIDAY=(res.weekendHoliday!==false);renderHolidays();closeHolidayModal();resetHolidayForm();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan hari libur.",false);}}).withFailureHandler(function(err){b.disabled=false;showToast("Error: "+err.message,false);}).webSaveHoliday(payload);}',
     'function removeHoliday(id){if(!confirm("Hapus hari libur ini dari daftar?"))return;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){HOLIDAYS=res.holidays||[];renderHolidays();showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menghapus hari libur.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webDeleteHoliday({adminToken:ADMIN_TOKEN,id:id});}',
@@ -2625,8 +2794,8 @@ function buildAdminHtml_() {
     /* LAPORAN & CHARTS */
     'function renderCharts(s,recs){var ot=Number(s.onTimeCount||0),lt=Number(s.lateCount||0),ou=Number(s.outsideRadiusCount||0),tot=Math.max(ot+lt+ou,0);var dl=0;recs.forEach(function(r){if(r.attendanceStatus==="DINAS_LUAR")dl++;});var dTot=ot+lt+dl+ou;var dw=G("distChartWrap");if(dw){if(!dTot){dw.innerHTML="<div style=\\"text-align:center;color:var(--muted);font-size:12.5px;padding:24px 0\\">Belum ada data kehadiran pada rentang ini.</div>";}else{var r=54,circ=2*Math.PI*r,segs=[{lbl:"Tepat Waktu",val:ot,col:"#10B981"},{lbl:"Terlambat",val:lt,col:"#F59E0B"},{lbl:"Dinas Luar",val:dl,col:"#4F5AE8"},{lbl:"Luar Radius",val:ou,col:"#EF4444"}];var off=0,arcs="";segs.forEach(function(sg){if(!sg.val)return;var len=(sg.val/dTot)*circ;arcs+="<circle cx=\\"70\\" cy=\\"70\\" r=\\""+r+"\\" fill=\\"none\\" stroke=\\""+sg.col+"\\" stroke-width=\\"16\\" stroke-dasharray=\\""+len.toFixed(2)+" "+circ.toFixed(2)+"\\" stroke-dashoffset=\\""+(-off).toFixed(2)+"\\" transform=\\"rotate(-90 70 70)\\"/>";off+=len;});var leg=segs.map(function(sg){return "<div style=\\"display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:12px;margin-bottom:6px\\"><span><i class=\\"leg-dot\\" style=\\"background:"+sg.col+"\\"></i>"+sg.lbl+"</span><b>"+sg.val+"</b></div>";}).join("");dw.innerHTML="<svg width=\\"140\\" height=\\"140\\" viewBox=\\"0 0 140 140\\"><circle cx=\\"70\\" cy=\\"70\\" r=\\""+r+"\\" fill=\\"none\\" stroke=\\"#EEF2F6\\" stroke-width=\\"16\\"/>"+arcs+"<text x=\\"70\\" y=\\"67\\" text-anchor=\\"middle\\" font-size=\\"22\\" font-weight=\\"800\\" fill=\\"#0F172A\\">"+tot+"</text><text x=\\"70\\" y=\\"84\\" text-anchor=\\"middle\\" font-size=\\"10\\" font-weight=\\"700\\" fill=\\"#64748B\\">TOTAL</text></svg><div style=\\"min-width:130px\\">"+leg+"</div>";}}var tw=G("trendChartWrap");if(tw){var byDay={};recs.forEach(function(r){var d=String(r.date||"").slice(0,10);if(!d)return;if(!byDay[d])byDay[d]={ok:0,lt:0,ot:0};if(r.attendanceStatus==="TEPAT_WAKTU")byDay[d].ok++;else if(r.attendanceStatus==="TERLAMBAT")byDay[d].lt++;else byDay[d].ot++;});var keys=Object.keys(byDay).sort().slice(-7);if(!keys.length){var flat="<svg viewBox=\\"0 0 460 155\\" style=\\"width:100%;height:155px\\"><line x1=\\"34\\" y1=\\"20\\" x2=\\"444\\" y2=\\"20\\" stroke=\\"#EDF1F7\\"/><line x1=\\"34\\" y1=\\"60\\" x2=\\"444\\" y2=\\"60\\" stroke=\\"#EDF1F7\\"/><line x1=\\"34\\" y1=\\"100\\" x2=\\"444\\" y2=\\"100\\" stroke=\\"#EDF1F7\\"/><line x1=\\"34\\" y1=\\"126\\" x2=\\"444\\" y2=\\"126\\" stroke=\\"#10B981\\" stroke-width=\\"2.2\\"/><text x=\\"24\\" y=\\"130\\" text-anchor=\\"end\\" font-size=\\"10\\" fill=\\"#94A3B8\\">0</text><text x=\\"240\\" y=\\"78\\" text-anchor=\\"middle\\" font-size=\\"11.5\\" fill=\\"#94A3B8\\" font-weight=\\"600\\">Belum ada catatan pada periode filter</text></svg>";tw.innerHTML=flat;}else{var mx=1;keys.forEach(function(k){mx=Math.max(mx,byDay[k].ok,byDay[k].lt,byDay[k].ot);});var W=460,H=155,px=38,py=16,pw=W-px-18,ph=H-py-32;var step=keys.length>1?pw/(keys.length-1):0;function mkLine(prop,col){var pts=[],dots="";keys.forEach(function(k,i){var x=keys.length>1?(px+i*step):(px+pw/2);var y=py+ph-(byDay[k][prop]/mx)*ph;pts.push(x.toFixed(1)+","+y.toFixed(1));dots+="<circle cx=\\""+x.toFixed(1)+"\\" cy=\\""+y.toFixed(1)+"\\" r=\\"3.5\\" fill=\\"#fff\\" stroke=\\""+col+"\\" stroke-width=\\"2\\"/>";});return (keys.length>1?"<polyline fill=\\"none\\" stroke=\\""+col+"\\" stroke-width=\\"2.4\\" stroke-linejoin=\\"round\\" points=\\""+pts.join(" ")+"\\"/>":"")+dots;}var xLbl="",grid="";for(var gi=0;gi<=3;gi++){var gy=py+(ph/3)*gi,gv=Math.round(mx-(mx/3)*gi);grid+="<line x1=\\""+px+"\\" y1=\\""+gy.toFixed(1)+"\\" x2=\\""+(W-18)+"\\" y2=\\""+gy.toFixed(1)+"\\" stroke=\\"#EDF1F7\\"/><text x=\\""+(px-8)+"\\" y=\\""+(gy+3.5).toFixed(1)+"\\" text-anchor=\\"end\\" font-size=\\"10\\" fill=\\"#94A3B8\\">"+gv+"</text>";}keys.forEach(function(k,i){var x=keys.length>1?(px+i*step):(px+pw/2);xLbl+="<text x=\\""+x.toFixed(1)+"\\" y=\\""+(H-8)+"\\" text-anchor=\\"middle\\" font-size=\\"10\\" fill=\\"#64748B\\">"+k.slice(5)+"</text>";});tw.innerHTML="<svg viewBox=\\"0 0 "+W+" "+H+"\\" style=\\"width:100%;height:155px\\">"+grid+mkLine("ot","#4F5AE8")+mkLine("lt","#F59E0B")+mkLine("ok","#10B981")+xLbl+"</svg>";}}}',
     'function loadReport(){var params={adminToken:ADMIN_TOKEN,startDate:G("fStart").value,endDate:G("fEnd").value,divisionFilter:G("fDiv").value,statusFilter:G("fStatus").value,searchQuery:G("fSearch").value};google.script.run.withSuccessHandler(function(res){if(!res||!res.ok){if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal memuat laporan",false);return;}renderReport(res.summary,res.records);}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webGetReport(params);}',
-    'function renderReport(sum,recs){NEUTRAL_RECORDS=recs||[];var s=sum||{totalLogs:0,onTimeCount:0,lateCount:0,outsideRadiusCount:0};G("kTotal").textContent=s.totalLogs;G("kOnTime").textContent=s.onTimeCount;G("kLate").textContent=s.lateCount;G("kOut").textContent=s.outsideRadiusCount;G("reportCountLabel").textContent=NEUTRAL_RECORDS.length+" baris";renderCharts(s,NEUTRAL_RECORDS);var tbody=G("reportBody");if(!NEUTRAL_RECORDS.length){tbody.innerHTML="<tr><td colspan=\\"9\\" style=\\"text-align:center;padding:28px;color:var(--muted)\\">Tidak ada data presensi pegawai pada rentang filter ini.</td></tr>";return;}var html="";NEUTRAL_RECORDS.forEach(function(r){var isDL=r.attendanceStatus==="DINAS_LUAR";var stClass=(r.attendanceStatus==="TEPAT_WAKTU"||isDL)?"b-ok":(r.attendanceStatus==="TERLAMBAT"?"b-late":"b-navy");var radClass=r.insideRadius?"b-ok":"b-out";var radText=isDL?"Dinas Luar (Bebas Lokasi)":(Math.round(r.distanceMeters)+"m ("+(r.insideRadius?"Dalam":"Luar")+")");var selfieHtml=r.selfieUrl?"<a href=\\""+esc(r.selfieUrl)+"\\" target=\\"_blank\\"><img class=\\"selfie-thumb\\" src=\\""+esc(r.selfieUrl)+"\\" alt=\\"Selfie\\"></a>":"-";html+="<tr><td class=\\"mono\\">"+esc(r.date)+"</td><td class=\\"mono\\">"+esc(r.nip)+"</td><td><b>"+esc(r.nama)+"</b><br><span style=\\"color:var(--muted);font-size:11px\\">"+esc(r.jabatan)+" • "+esc(r.divisi)+"</span></td><td><span class=\\"badge b-navy\\">"+esc(r.type)+"</span></td><td class=\\"mono\\"><b>"+esc(r.time)+"</b></td><td><span class=\\"badge "+radClass+"\\">"+radText+"</span><div class=\\"mono\\" style=\\"font-size:10.5px;color:var(--muted);margin-top:2px\\">"+Number(r.latitude).toFixed(5)+", "+Number(r.longitude).toFixed(5)+"</div></td><td><span class=\\"badge "+stClass+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></td><td class=\\"selfie-col\\">"+selfieHtml+"</td><td>"+esc(r.note||"-")+"</td></tr>";});tbody.innerHTML=html;}',
-    'function saveSettings(){var payload={adminToken:ADMIN_TOKEN,workStart:G("cfgWorkStart").value,workEnd:G("cfgWorkEnd").value,lateToleranceMinutes:Number(G("cfgTolerance").value||15),workDays:G("cfgWorkDays").value,officeName:G("cfgOfficeName").value.trim()||"Kantor Satpol PP Prov. Sulteng",radiusMeters:Number(G("cfgRadius").value||100),latitude:Number(G("cfgLat").value||0),longitude:Number(G("cfgLng").value||0)};google.script.run.withSuccessHandler(function(res){if(res&&res.ok){applyConfigToUi(res.config);showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webSaveSettings(payload);}',
+    'function renderReport(sum,recs){NEUTRAL_RECORDS=recs||[];var s=sum||{totalLogs:0,onTimeCount:0,lateCount:0,outsideRadiusCount:0};G("kTotal").textContent=s.totalLogs;G("kOnTime").textContent=s.onTimeCount;G("kLate").textContent=s.lateCount;G("kOut").textContent=s.outsideRadiusCount;G("reportCountLabel").textContent=NEUTRAL_RECORDS.length+" baris";renderCharts(s,NEUTRAL_RECORDS);var tbody=G("reportBody");if(!NEUTRAL_RECORDS.length){tbody.innerHTML="<tr><td colspan=\\"9\\" style=\\"text-align:center;padding:28px;color:var(--muted)\\">Tidak ada data presensi pegawai pada rentang filter ini.</td></tr>";return;}var html="";NEUTRAL_RECORDS.forEach(function(r){var isDL=r.attendanceStatus==="DINAS_LUAR",isSB=r.attendanceStatus==="SUBUH_BERKAH"||r.type==="SUBUH_BERKAH";var stClass=(r.attendanceStatus==="TEPAT_WAKTU"||isDL)?"b-ok":((r.attendanceStatus==="TERLAMBAT"||isSB)?"b-late":"b-navy");var radClass=r.insideRadius?"b-ok":"b-out";var radText=isDL?"Dinas Luar (Bebas Lokasi)":(Math.round(r.distanceMeters)+"m ("+(r.insideRadius?"Dalam":"Luar")+")");var selfieHtml=r.selfieUrl?"<a href=\\""+esc(r.selfieUrl)+"\\" target=\\"_blank\\"><img class=\\"selfie-thumb\\" src=\\""+esc(r.selfieUrl)+"\\" alt=\\"Selfie\\"></a>":"-";html+="<tr><td class=\\"mono\\">"+esc(r.date)+"</td><td class=\\"mono\\">"+esc(r.nip)+"</td><td><b>"+esc(r.nama)+"</b><br><span style=\\"color:var(--muted);font-size:11px\\">"+esc(r.jabatan)+" • "+esc(r.divisi)+"</span></td><td><span class=\\"badge "+(isSB?"b-late":"b-navy")+"\\">"+esc(r.type.replace("_"," "))+"</span></td><td class=\\"mono\\"><b>"+esc(r.time)+"</b></td><td><span class=\\"badge "+radClass+"\\">"+radText+"</span><div class=\\"mono\\" style=\\"font-size:10.5px;color:var(--muted);margin-top:2px\\">"+Number(r.latitude).toFixed(5)+", "+Number(r.longitude).toFixed(5)+"</div></td><td><span class=\\"badge "+stClass+"\\">"+esc(r.attendanceStatus.replace("_"," "))+"</span></td><td class=\\"selfie-col\\">"+selfieHtml+"</td><td>"+esc(r.note||"-")+"</td></tr>";});tbody.innerHTML=html;}',
+    'function saveSettings(){var sbOn=Boolean(G("cfgSubuhEnabled")&&G("cfgSubuhEnabled").checked);var payload={adminToken:ADMIN_TOKEN,workStart:G("cfgWorkStart").value,workEnd:G("cfgWorkEnd").value,lateToleranceMinutes:Number(G("cfgTolerance").value||15),workDays:G("cfgWorkDays").value,subuhBerkahEnabled:sbOn?"YA":"TIDAK",subuhBerkahStart:G("cfgSubuhStart")?G("cfgSubuhStart").value:"04:30",subuhBerkahEnd:G("cfgSubuhEnd")?G("cfgSubuhEnd").value:"06:00",subuhBerkahNote:G("cfgSubuhNote")?G("cfgSubuhNote").value.trim():"",officeName:G("cfgOfficeName").value.trim()||"Kantor Satpol PP Prov. Sulteng",radiusMeters:Number(G("cfgRadius").value||100),latitude:Number(G("cfgLat").value||0),longitude:Number(G("cfgLng").value||0)};google.script.run.withSuccessHandler(function(res){if(res&&res.ok){applyConfigToUi(res.config);showToast(res.message,true);}else{if(res&&res.requiresAuth)return handleSessionExpired();showToast((res&&res.message)||"Gagal menyimpan.",false);}}).withFailureHandler(function(err){showToast("Error: "+err.message,false);}).webSaveSettings(payload);}',
     'function useBrowserGps(){if(!navigator.geolocation){showToast("Browser tidak mendukung Geolocation.",false);return;}navigator.geolocation.getCurrentPosition(function(pos){G("cfgLat").value=pos.coords.latitude.toFixed(6);G("cfgLng").value=pos.coords.longitude.toFixed(6);showToast("Koordinat GPS browser diisi. Klik Simpan Lokasi untuk menerapkan.",true);},function(err){showToast("Gagal mengambil GPS: "+err.message,false);},{enableHighAccuracy:true});}',
     'function openGoogleMapsPreview(){window.open("https://maps.google.com/?q="+G("cfgLat").value+","+G("cfgLng").value,"_blank");}',
     'function printReport(){var sDate=G("fStart").value,eDate=G("fEnd").value;G("printTitle").textContent="LAPORAN KEHADIRAN PEGAWAI";G("printMeta").textContent="Periode: "+sDate+" s/d "+eDate+" | Dicetak: "+new Date().toLocaleString("id-ID");window.print();}',
@@ -2726,8 +2895,8 @@ function buildPegawaiHtml_() {
     'var KEY="absenku_gas_peg_v1",LOG_KEY="b_integ_gas_logged_in",DEV_KEY="b_integ_gas_dev_id",API_KEY="",NEEDS_AUTH=' + (needsAuth ? 'true' : 'false') + ',G=function(i){return document.getElementById(i)};',
     'var prof=JSON.parse(localStorage.getItem(KEY)||"{}");if(!prof.nip)prof={nip:"",nama:"Pegawai Satpol PP",jabatan:"Polisi Pamong Praja",divisi:"Satpol PP Prov. Sulteng"};',
     'var cfg={officeName:"Kantor Satpol PP Prov. Sulteng",latitude:-0.897553,longitude:119.878073,radiusMeters:100,workStart:"08:00",workEnd:"16:00",lateToleranceMinutes:15,workDays:"Senin - Jumat",deviceBound:false,deviceInfo:"",deviceBoundAt:"",isHoliday:false,holidayName:"",holidayType:"",isWeekendHoliday:false,weekendHolidayEnabled:true,holidays:null};',
-    'var DEF_HOL_2026=[["2026-01-01","Tahun Baru 2026 Masehi"],["2026-01-16","Isra Mikraj Nabi Muhammad SAW"],["2026-02-16","Cuti Bersama Tahun Baru Imlek 2577 Kongzili"],["2026-02-17","Tahun Baru Imlek 2577 Kongzili"],["2026-03-18","Cuti Bersama Hari Suci Nyepi"],["2026-03-19","Hari Suci Nyepi (Tahun Baru Saka 1948)"],["2026-03-20","Cuti Bersama Hari Raya Idul Fitri 1447 H"],["2026-03-21","Hari Raya Idul Fitri 1447 Hijriah"],["2026-03-22","Hari Raya Idul Fitri 1447 Hijriah"],["2026-03-23","Cuti Bersama Hari Raya Idul Fitri 1447 H"],["2026-03-24","Cuti Bersama Hari Raya Idul Fitri 1447 H"],["2026-04-03","Wafat Yesus Kristus"],["2026-04-05","Kebangkitan Yesus Kristus (Paskah)"],["2026-05-01","Hari Buruh Internasional"],["2026-05-14","Kenaikan Yesus Kristus"],["2026-05-15","Cuti Bersama Kenaikan Yesus Kristus"],["2026-05-27","Hari Raya Idul Adha 1447 Hijriah"],["2026-05-28","Cuti Bersama Hari Raya Idul Adha 1447 H"],["2026-05-31","Hari Raya Waisak 2570 BE"],["2026-06-01","Hari Lahir Pancasila"],["2026-06-16","Tahun Baru Islam 1 Muharam 1448 Hijriah"],["2026-08-17","Hari Proklamasi Kemerdekaan RI"],["2026-08-25","Maulid Nabi Muhammad SAW"],["2026-12-24","Cuti Bersama Hari Raya Natal"],["2026-12-25","Hari Raya Natal"]];',
-    'function getHolToday(){var td=localDate(),wkOn=(cfg.weekendHolidayEnabled!==false);if(Array.isArray(cfg.holidays)){for(var i=0;i<cfg.holidays.length;i++){var h=cfg.holidays[i];if((h.status||"AKTIF")==="AKTIF"&&h.tanggal===td)return {isHoliday:true,holidayName:h.nama||"Hari Libur"};}}else{for(var j=0;j<DEF_HOL_2026.length;j++){if(DEF_HOL_2026[j][0]===td)return {isHoliday:true,holidayName:DEF_HOL_2026[j][1]};}}if(wkOn){var dw=new Date().getDay();if(dw===0||dw===6)return {isHoliday:true,holidayName:"Hari Libur Akhir Pekan ("+(dw===6?"Sabtu":"Minggu")+")"};}return {isHoliday:false,holidayName:""};}',
+    'var DEF_HOL_2027=[["2027-01-01","Tahun Baru 2027 Masehi"],["2027-01-05","Isra Mikraj Nabi Muhammad SAW 1448 Hijriah"],["2027-02-05","Cuti Bersama Tahun Baru Imlek 2578 Kongzili"],["2027-02-06","Tahun Baru Imlek 2578 Kongzili"],["2027-03-08","Hari Suci Nyepi (Tahun Baru Saka 1949)"],["2027-03-09","Cuti Bersama Hari Raya Idul Fitri 1448 H"],["2027-03-10","Hari Raya Idul Fitri 1448 Hijriah"],["2027-03-11","Hari Raya Idul Fitri 1448 Hijriah"],["2027-03-12","Cuti Bersama Hari Raya Idul Fitri 1448 H"],["2027-03-15","Cuti Bersama Hari Raya Idul Fitri 1448 H"],["2027-03-25","Cuti Bersama Wafat Yesus Kristus"],["2027-03-26","Wafat Yesus Kristus"],["2027-03-28","Kebangkitan Yesus Kristus (Paskah)"],["2027-05-01","Hari Buruh Internasional"],["2027-05-06","Kenaikan Yesus Kristus"],["2027-05-17","Hari Raya Idul Adha 1448 Hijriah"],["2027-05-18","Cuti Bersama Hari Raya Idul Adha 1448 H"],["2027-05-19","Cuti Bersama Hari Raya Waisak 2571 BE"],["2027-05-20","Hari Raya Waisak 2571 BE"],["2027-06-01","Hari Lahir Pancasila"],["2027-06-06","Tahun Baru Islam 1 Muharam 1449 Hijriah"],["2027-08-15","Maulid Nabi Muhammad SAW 1449 Hijriah"],["2027-08-17","Hari Proklamasi Kemerdekaan RI"],["2027-12-24","Cuti Bersama Hari Raya Natal"],["2027-12-25","Hari Raya Natal"],["2027-12-26","Isra Mikraj Nabi Muhammad SAW 1449 Hijriah"]];',
+    'function getHolToday(){var td=localDate(),wkOn=(cfg.weekendHolidayEnabled!==false);if(Array.isArray(cfg.holidays)){for(var i=0;i<cfg.holidays.length;i++){var h=cfg.holidays[i];if((h.status||"AKTIF")==="AKTIF"&&h.tanggal===td)return {isHoliday:true,holidayName:h.nama||"Hari Libur"};}}else{for(var j=0;j<DEF_HOL_2027.length;j++){if(DEF_HOL_2027[j][0]===td)return {isHoliday:true,holidayName:DEF_HOL_2027[j][1]};}}if(wkOn){var dw=new Date().getDay();if(dw===0||dw===6)return {isHoliday:true,holidayName:"Hari Libur Akhir Pekan ("+(dw===6?"Sabtu":"Minggu")+")"};}return {isHoliday:false,holidayName:""};}',
     'var gps=null,dist=0,inside=false,recs=[],aType="MASUK",photoB64="",DEV_ID="",DEV_INFO="";',
     'function getOrCreateDevId(){var id="";try{id=localStorage.getItem(DEV_KEY)||"";}catch(e){}if(!id){id="gas_"+Math.random().toString(36).slice(2,10)+Date.now().toString(36)+Math.random().toString(36).slice(2,8);try{localStorage.setItem(DEV_KEY,id);}catch(e){}}return id;}',
     'function detectDevInfo(){var ua=navigator.userAgent||"";var m=ua.match(/iPhone|iPad/i);if(m){var iv=ua.match(/OS ([0-9_]+)/);return m[0]+(iv?" (iOS "+iv[1].replace(/_/g,".")+")":"");}if(/Android/i.test(ua)){var av=ua.match(/Android ([0-9.]+)/);var mdl=ua.match(/Android [0-9.]+; ([^;\\)]+)/);return (mdl?mdl[1].trim():"Android")+(av?" (Android "+av[1]+")":"");}return "Browser "+((ua.indexOf("Edg")>-1)?"Edge":(ua.indexOf("Chrome")>-1)?"Chrome":(ua.indexOf("Safari")>-1)?"Safari":(ua.indexOf("Firefox")>-1)?"Firefox":"Web");}',

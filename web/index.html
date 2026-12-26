@@ -1609,32 +1609,33 @@
     const STORAGE_KEY = 'absenku_satpolpp_web_v1';
     const DEVICE_ID_KEY = 'b_integ_web_device_id';
     const ARC_LEN = 247.1; // 240 deg * pi/180 * 59
-    const DEFAULT_HOLIDAYS_2026 = [
-      { id: 'HOL-2026-01-01', tanggal: '2026-01-01', nama: 'Tahun Baru 2026 Masehi', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-01-16', tanggal: '2026-01-16', nama: 'Isra Mikraj Nabi Muhammad SAW', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-02-16', tanggal: '2026-02-16', nama: 'Cuti Bersama Tahun Baru Imlek 2577 Kongzili', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
-      { id: 'HOL-2026-02-17', tanggal: '2026-02-17', nama: 'Tahun Baru Imlek 2577 Kongzili', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-03-18', tanggal: '2026-03-18', nama: 'Cuti Bersama Hari Suci Nyepi', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
-      { id: 'HOL-2026-03-19', tanggal: '2026-03-19', nama: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-03-20', tanggal: '2026-03-20', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
-      { id: 'HOL-2026-03-21', tanggal: '2026-03-21', nama: 'Hari Raya Idul Fitri 1447 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-03-22', tanggal: '2026-03-22', nama: 'Hari Raya Idul Fitri 1447 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-03-23', tanggal: '2026-03-23', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
-      { id: 'HOL-2026-03-24', tanggal: '2026-03-24', nama: 'Cuti Bersama Hari Raya Idul Fitri 1447 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
-      { id: 'HOL-2026-04-03', tanggal: '2026-04-03', nama: 'Wafat Yesus Kristus', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-04-05', tanggal: '2026-04-05', nama: 'Kebangkitan Yesus Kristus (Paskah)', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-05-01', tanggal: '2026-05-01', nama: 'Hari Buruh Internasional', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-05-14', tanggal: '2026-05-14', nama: 'Kenaikan Yesus Kristus', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-05-15', tanggal: '2026-05-15', nama: 'Cuti Bersama Kenaikan Yesus Kristus', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
-      { id: 'HOL-2026-05-27', tanggal: '2026-05-27', nama: 'Hari Raya Idul Adha 1447 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-05-28', tanggal: '2026-05-28', nama: 'Cuti Bersama Hari Raya Idul Adha 1447 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
-      { id: 'HOL-2026-05-31', tanggal: '2026-05-31', nama: 'Hari Raya Waisak 2570 BE', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-06-01', tanggal: '2026-06-01', nama: 'Hari Lahir Pancasila', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-06-16', tanggal: '2026-06-16', nama: 'Tahun Baru Islam 1 Muharam 1448 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-08-17', tanggal: '2026-08-17', nama: 'Hari Proklamasi Kemerdekaan RI', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-08-25', tanggal: '2026-08-25', nama: 'Maulid Nabi Muhammad SAW', jenis: 'NASIONAL', status: 'AKTIF' },
-      { id: 'HOL-2026-12-24', tanggal: '2026-12-24', nama: 'Cuti Bersama Hari Raya Natal', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
-      { id: 'HOL-2026-12-25', tanggal: '2026-12-25', nama: 'Hari Raya Natal', jenis: 'NASIONAL', status: 'AKTIF' }
+    const DEFAULT_HOLIDAYS_2027 = [
+      { id: 'HOL-2027-01-01', tanggal: '2027-01-01', nama: 'Tahun Baru 2027 Masehi', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-01-05', tanggal: '2027-01-05', nama: 'Isra Mikraj Nabi Muhammad SAW 1448 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-02-05', tanggal: '2027-02-05', nama: 'Cuti Bersama Tahun Baru Imlek 2578 Kongzili', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2027-02-06', tanggal: '2027-02-06', nama: 'Tahun Baru Imlek 2578 Kongzili', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-03-08', tanggal: '2027-03-08', nama: 'Hari Suci Nyepi (Tahun Baru Saka 1949)', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-03-09', tanggal: '2027-03-09', nama: 'Cuti Bersama Hari Raya Idul Fitri 1448 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2027-03-10', tanggal: '2027-03-10', nama: 'Hari Raya Idul Fitri 1448 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-03-11', tanggal: '2027-03-11', nama: 'Hari Raya Idul Fitri 1448 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-03-12', tanggal: '2027-03-12', nama: 'Cuti Bersama Hari Raya Idul Fitri 1448 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2027-03-15', tanggal: '2027-03-15', nama: 'Cuti Bersama Hari Raya Idul Fitri 1448 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2027-03-25', tanggal: '2027-03-25', nama: 'Cuti Bersama Wafat Yesus Kristus', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2027-03-26', tanggal: '2027-03-26', nama: 'Wafat Yesus Kristus', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-03-28', tanggal: '2027-03-28', nama: 'Kebangkitan Yesus Kristus (Paskah)', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-05-01', tanggal: '2027-05-01', nama: 'Hari Buruh Internasional', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-05-06', tanggal: '2027-05-06', nama: 'Kenaikan Yesus Kristus', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-05-17', tanggal: '2027-05-17', nama: 'Hari Raya Idul Adha 1448 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-05-18', tanggal: '2027-05-18', nama: 'Cuti Bersama Hari Raya Idul Adha 1448 H', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2027-05-19', tanggal: '2027-05-19', nama: 'Cuti Bersama Hari Raya Waisak 2571 BE', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2027-05-20', tanggal: '2027-05-20', nama: 'Hari Raya Waisak 2571 BE', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-06-01', tanggal: '2027-06-01', nama: 'Hari Lahir Pancasila', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-06-06', tanggal: '2027-06-06', nama: 'Tahun Baru Islam 1 Muharam 1449 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-08-15', tanggal: '2027-08-15', nama: 'Maulid Nabi Muhammad SAW 1449 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-08-17', tanggal: '2027-08-17', nama: 'Hari Proklamasi Kemerdekaan RI', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-12-24', tanggal: '2027-12-24', nama: 'Cuti Bersama Hari Raya Natal', jenis: 'CUTI_BERSAMA', status: 'AKTIF' },
+      { id: 'HOL-2027-12-25', tanggal: '2027-12-25', nama: 'Hari Raya Natal', jenis: 'NASIONAL', status: 'AKTIF' },
+      { id: 'HOL-2027-12-26', tanggal: '2027-12-26', nama: 'Isra Mikraj Nabi Muhammad SAW 1449 Hijriah', jenis: 'NASIONAL', status: 'AKTIF' }
     ];
 
     const DEFAULT_STATE = {
@@ -2025,7 +2026,7 @@
 
     function resolveHolidayStatus(dateIso) {
       const target = String(dateIso || getTodayIso()).trim().slice(0, 10);
-      const source = state.holidaysSynced ? (Array.isArray(state.holidays) ? state.holidays : []) : DEFAULT_HOLIDAYS_2026;
+      const source = state.holidaysSynced ? (Array.isArray(state.holidays) ? state.holidays : []) : DEFAULT_HOLIDAYS_2027;
       const matched = source.find((h) => h && String(h.status || 'AKTIF').toUpperCase() === 'AKTIF' && String(h.tanggal || '').trim().slice(0, 10) === target);
       if (matched) {
         return {
