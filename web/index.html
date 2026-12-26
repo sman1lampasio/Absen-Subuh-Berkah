@@ -1346,8 +1346,17 @@
             </div>
           </div>
 
-          <!-- Side Column: Profile, Primary Action, Sync, Activity -->
+          <!-- Side Column: Primary Action, Profile, Sync, Activity -->
           <div class="beranda-side">
+            <button id="primaryCtaBtn" class="btn btn-primary btn-cta" onclick="openSelfieModal()">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                <circle cx="12" cy="13" r="3"/>
+              </svg>
+              <span id="primaryCtaLabel">Check-In Masuk (Selfie &amp; GPS)</span>
+            </button>
+            <div id="geoLockNotice" style="display:none;font-size:12px;color:#991B1B;background:#FEE2E2;border:1px solid #FECACA;padding:9px 12px;border-radius:12px;line-height:1.4"></div>
+
             <div class="card profile-card">
               <div id="profileAvatar" class="avatar-box">PE</div>
               <div class="profile-info">
@@ -1370,15 +1379,6 @@
                 </svg>
               </button>
             </div>
-
-            <button id="primaryCtaBtn" class="btn btn-primary btn-cta" onclick="openSelfieModal()">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
-                <circle cx="12" cy="13" r="3"/>
-              </svg>
-              <span id="primaryCtaLabel">Check-In Masuk (Selfie &amp; GPS)</span>
-            </button>
-            <div id="geoLockNotice" style="display:none;font-size:12px;color:#991B1B;background:#FEE2E2;border:1px solid #FECACA;padding:9px 12px;border-radius:12px;line-height:1.4"></div>
 
             <div id="pendingSyncBanner" class="sync-card">
               <div class="sync-card-text">
