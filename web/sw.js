@@ -1,11 +1,11 @@
-const CACHE_NAME = 'b-integ-satpolpp-v20';
+const CACHE_NAME = 'b-integ-satpolpp-v21';
 const APP_SHELL = [
   './',
   './index.html',
-  './manifest.json',
-  './apple-touch-icon.png',
-  './icon-192.png',
-  './icon-512.png'
+  './manifest.json?v=21',
+  './apple-touch-icon.png?v=21',
+  './icon-192.png?v=21',
+  './icon-512.png?v=21'
 ];
 
 self.addEventListener('install', (event) => {
@@ -36,8 +36,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first untuk HTML agar pembaruan di Cloudflare langsung terlihat
-  if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
+  // Network-first untuk HTML, manifest, dan ikon PNG agar pembaruan langsung terlihat
+  if (
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.json') ||
+    url.pathname.endsWith('.png')
+  ) {
     event.respondWith(
       fetch(req)
         .then((res) => {
