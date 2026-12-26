@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_absenku_foreground_1797416972072"
+        android:drawable="@drawable/ic_launcher_satpolpp_fg"
         android:gravity="center" />
 </layer-list>

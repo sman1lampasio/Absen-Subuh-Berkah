@@ -115,17 +115,20 @@
       min-height: 44px;
     }
     .brand-logo {
-      width: 40px;
-      height: 40px;
+      width: 42px;
+      height: 42px;
       border-radius: 12px;
-      background: var(--navy);
+      background: #FFFFFF;
       border: 1.5px solid rgba(234, 179, 8, 0.92);
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      box-shadow: 0 3px 10px rgba(8, 29, 56, 0.18);
+      overflow: hidden;
+      padding: 2px;
+      box-shadow: 0 3px 10px rgba(8, 29, 56, 0.14);
     }
+    .brand-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .brand-titles {
       flex: 1;
       min-width: 0;
@@ -1056,12 +1059,15 @@
     }
     .login-wrap { width: 100%; max-width: 430px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
     .login-emblem {
-      width: 66px; height: 66px; border-radius: 20px;
-      background: rgba(255, 255, 255, 0.12);
-      border: 1.5px solid #EAB308;
+      width: 72px; height: 72px; border-radius: 20px;
+      background: #FFFFFF;
+      border: 2px solid #EAB308;
       display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      overflow: hidden;
+      padding: 4px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
     }
+    .login-emblem img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .login-head { text-align: center; color: #FFFFFF; }
     .login-kicker { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: rgba(255, 255, 255, 0.8); }
     .login-brand { font-size: 30px; font-weight: 900; letter-spacing: 0.8px; line-height: 1.1; margin: 3px 0 6px; }
@@ -1125,11 +1131,8 @@
   <!-- Initial NIP Login Screen (1 NIP = 1 Perangkat) -->
   <div id="loginScreen" class="login-gate">
     <div class="login-wrap">
-      <div class="login-emblem" aria-hidden="true">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2l7 3v6c0 5.2-3.3 9.7-7 11-3.7-1.3-7-5.8-7-11V5l7-3z"/>
-          <path d="M9 12l2 2 4-4"/>
-        </svg>
+      <div class="login-emblem">
+        <img src="./icon-192.png" alt="Logo Satpol PP">
       </div>
       <div class="login-head">
         <div class="login-kicker">SATPOL PP PROV. SULTENG</div>
@@ -1138,10 +1141,7 @@
       </div>
 
       <div class="login-card">
-        <div>
-          <h1>Login Pegawai</h1>
-          <p class="login-desc">Masuk menggunakan NIP Anda. Setiap NIP hanya dapat terdaftar pada 1 perangkat (HP).</p>
-        </div>
+        <h1>Login Pegawai</h1>
 
         <div id="loginErrorBox" class="login-err"></div>
 
@@ -1173,11 +1173,8 @@
     <!-- Desktop Side Rail -->
     <aside class="side-rail">
       <div class="rail-brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2l7 3v6c0 5.2-3.3 9.7-7 11-3.7-1.3-7-5.8-7-11V5l7-3z"/>
-            <path d="M9 12l2 2 4-4"/>
-          </svg>
+        <div class="brand-logo">
+          <img src="./icon-192.png" alt="Logo Satpol PP">
         </div>
         <div class="brand-titles">
           <div class="brand-kicker">SATPOL PP • #BERANI</div>
@@ -1213,11 +1210,8 @@
       <!-- TAB 1: BERANDA -->
       <section id="tab-beranda" class="tab-view active">
         <div class="brand-bar">
-          <div class="brand-logo" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F2C94C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2l7 3v6c0 5.2-3.3 9.7-7 11-3.7-1.3-7-5.8-7-11V5l7-3z"/>
-              <path d="M9 12l2 2 4-4"/>
-            </svg>
+          <div class="brand-logo">
+            <img src="./icon-192.png" alt="Logo Satpol PP">
           </div>
           <div class="brand-titles">
             <div class="brand-kicker">Satpol PP Sulteng • #BERANI</div>
