@@ -2172,18 +2172,17 @@
       const allowed = !isHoliday && !isCuti && !isDayDone && hasGps && (Boolean(gpsState.insideRadius) || isDinasLuar);
 
       if (cta && ctaLabel) {
+        const ctaIcon = cta.querySelector('svg');
+        if (ctaIcon) ctaIcon.style.display = isHoliday ? 'none' : '';
         if (isHoliday) {
           cta.disabled = true;
           cta.className = 'btn btn-cta';
           cta.style.background = '#FEF9C3';
           cta.style.color = '#854D0E';
-          ctaLabel.textContent = 'Selamat Berlibur (Tidak Perlu Absen)';
+          ctaLabel.textContent = 'Presensi Diliburkan';
           if (lockNotice) {
-            lockNotice.style.display = 'block';
-            lockNotice.style.background = '#FEF9C3';
-            lockNotice.style.color = '#854D0E';
-            lockNotice.style.borderColor = '#FDE047';
-            lockNotice.textContent = 'Selamat Berlibur! Hari ini ' + hol.holidayName + '. Presensi tidak diperlukan.';
+            lockNotice.style.display = 'none';
+            lockNotice.textContent = '';
           }
         } else if (isCuti) {
           const period = [state.geofence.assignmentStart, state.geofence.assignmentEnd].filter(Boolean).join(' s/d ');
@@ -2272,11 +2271,11 @@
 
       if (isHoliday) {
         if (inline) inline.className = 'geo-status';
-        if (textEl) textEl.textContent = 'Selamat Berlibur • ' + hol.holidayName;
-        if (distEl) distEl.textContent = 'Libur';
+        if (textEl) textEl.textContent = 'Presensi tidak diperlukan hari ini';
+        if (distEl) distEl.textContent = '--';
         if (badgeEl) { badgeEl.textContent = 'Libur'; badgeEl.className = 'slot-badge warn'; }
         if (iconEl) iconEl.className = 'slot-circle warn';
-        if (modalBanner) { modalBanner.className = 'gps-banner warn'; modalBanner.textContent = 'Selamat Berlibur! Hari ini ' + hol.holidayName + '. Presensi dinonaktifkan.'; }
+        if (modalBanner) { modalBanner.className = 'gps-banner warn'; modalBanner.textContent = 'Hari Libur • Presensi dinonaktifkan.'; }
         updateGpsLockControls();
         return;
       }
@@ -2374,7 +2373,7 @@
       const radHero = document.getElementById('officeRadiusHero');
       if (radHero) {
         if (isHoliday) {
-          radHero.textContent = hol.holidayName + ' • Presensi tidak diperlukan';
+          radHero.textContent = hol.holidayName || 'Hari Libur';
         } else if (isCuti) {
           radHero.textContent = [assignmentPeriod, state.geofence.assignmentNote].filter(Boolean).join(' • ') || 'Izin cuti aktif • Presensi tidak diperlukan';
         } else if (isDinasLuar) {
@@ -2387,7 +2386,7 @@
       const statusText = document.getElementById('dutyStatusText');
       const statusDot = document.getElementById('dutyStatusDot');
       if (statusText && statusDot) {
-        if (isHoliday) { statusText.textContent = 'SELAMAT BERLIBUR'; statusDot.style.background = '#EAB308'; }
+        if (isHoliday) { statusText.textContent = 'LIBUR'; statusDot.style.background = '#EAB308'; }
         else if (isCuti) { statusText.textContent = 'CUTI'; statusDot.style.background = '#F59E0B'; }
         else if (isDinasLuar) { statusText.textContent = 'DINAS LUAR'; statusDot.style.background = '#10B981'; }
         else if (todayIn && todayOut) { statusText.textContent = 'SELESAI'; statusDot.style.background = '#10B981'; }
@@ -2409,7 +2408,7 @@
 
       const compEl = document.getElementById('completenessText');
       if (compEl) {
-        compEl.textContent = isHoliday ? ('Selamat Berlibur • ' + hol.holidayName)
+        compEl.textContent = isHoliday ? 'Tidak ada jadwal presensi hari ini'
           : (todayIn && todayOut) ? 'Presensi hari ini sudah lengkap'
           : todayIn ? 'Sudah check-in • Menunggu check-out pulang'
           : 'Belum check-in hari ini';

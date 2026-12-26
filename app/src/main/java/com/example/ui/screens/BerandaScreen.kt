@@ -548,7 +548,7 @@ private fun RefinedHeroAttendanceCard(
     val cardShape = RoundedCornerShape(22.dp)
     val dateLabel = remember(todayIsoDate) { formatShortDateId(todayIsoDate) }
     val (statusDot, statusText) = when {
-        holidayStatus.isHoliday -> GoldAccent to "SELAMAT BERLIBUR"
+        holidayStatus.isHoliday -> GoldAccent to "LIBUR"
         geofence.isOnLeave -> AmberWarning to "CUTI"
         geofence.allowAnyLocation -> EmeraldVerified to "DINAS LUAR"
         todayCheckIn != null && todayCheckOut != null -> EmeraldVerified to "SELESAI"
@@ -751,7 +751,7 @@ private fun RefinedHeroAttendanceCard(
                         )
                         Text(
                             text = when {
-                                holidayStatus.isHoliday -> holidayStatus.holidayName.ifBlank { "Hari Libur" } + " • Presensi tidak diperlukan"
+                                holidayStatus.isHoliday -> holidayStatus.holidayName.ifBlank { "Hari Libur" }
                                 geofence.isOnLeave -> listOf(assignmentPeriod, geofence.assignmentNote)
                                     .filter { it.isNotBlank() }
                                     .joinToString(" • ")
@@ -908,7 +908,7 @@ private fun RefinedHeroAttendanceCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = when {
-                        holidayStatus.isHoliday -> "Selamat Berlibur • ${holidayStatus.holidayName}"
+                        holidayStatus.isHoliday -> "Tidak ada jadwal presensi hari ini"
                         todayCheckIn != null && todayCheckOut != null -> "Presensi hari ini sudah lengkap"
                         todayCheckIn != null -> "Sudah check-in • Menunggu check-out pulang"
                         else -> "Belum check-in hari ini"
@@ -1005,7 +1005,7 @@ private fun GpsStatusInlineText(
     hasLocationPermission: Boolean
 ) {
     val (dotColor, label) = when {
-        holidayStatus.isHoliday -> GoldAccent to "Selamat Berlibur • ${holidayStatus.holidayName}"
+        holidayStatus.isHoliday -> GoldAccent to "Presensi tidak diperlukan hari ini"
         geofence.isOnLeave -> AmberWarning to "Status CUTI aktif • Presensi tidak diperlukan"
         !hasLocationPermission -> AmberWarning to "Izin GPS diperlukan • Ketuk untuk aktifkan"
         gpsState.isLoading -> GoldAccent to "Memindai satelit GPS..."
@@ -1135,7 +1135,7 @@ private fun PrimaryAttendanceControls(
     val canAttendNow = !isHoliday && !isCuti && !isDayCompleted && hasLocationPermission && hasValidGps && (gpsState.insideRadius || isDinasLuar)
 
     val primaryLabel = when {
-        isHoliday -> "Selamat Berlibur (Tidak Perlu Absen)"
+        isHoliday -> "Presensi Diliburkan"
         isCuti -> "Sedang Cuti (Tidak Perlu Absen)"
         isDayCompleted -> "Presensi Hari Ini Selesai"
         !hasLocationPermission -> "Aktifkan Izin Lokasi untuk Presensi"
@@ -1212,42 +1212,7 @@ private fun PrimaryAttendanceControls(
             )
         }
 
-        if (isHoliday) {
-            Surface(
-                color = GoldContainer,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, GoldAccent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("holiday_banner")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Verified,
-                        contentDescription = "Selamat Berlibur",
-                        tint = OnGoldContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "Selamat Berlibur!",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = OnGoldContainer,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${holidayStatus.holidayName.ifBlank { "Hari Libur" }}. Presensi tidak diperlukan hari ini.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OnGoldContainer.copy(alpha = 0.9f)
-                        )
-                    }
-                }
-            }
-        } else if (isCuti) {
+        if (isCuti) {
             val period = listOf(geofence.assignmentStart, geofence.assignmentEnd)
                 .filter { it.isNotBlank() }
                 .joinToString(" s/d ")

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'b-integ-satpolpp-v21';
+const CACHE_NAME = 'b-integ-satpolpp-v22';
 const APP_SHELL = [
   './',
   './index.html',
